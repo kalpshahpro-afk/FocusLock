@@ -1,0 +1,6 @@
+{
+  "name": "FocusLock",
+  "description": "Sleek dark-first Android focus timer, procedural ambient soundscape generator, and recurring schedule planner backed by Room.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

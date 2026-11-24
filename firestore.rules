@@ -1,0 +1,270 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidMode(mode) {
+      return mode is string && mode.size() <= 20 && mode in ['', 'POMODORO', 'CUSTOM', 'STOPWATCH'];
+    }
+
+    function isGroupMember(groupId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/study_groups/$(groupId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/study_groups/$(groupId)).data.memberUids;
+    }
+
+    function isGroupMemberAfter(groupId) {
+      return isSignedIn() &&
+        existsAfter(/databases/$(database)/documents/study_groups/$(groupId)) &&
+        request.auth.uid in getAfter(/databases/$(database)/documents/study_groups/$(groupId)).data.memberUids;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'userId', 'displayName', 'avatarEmoji', 'avatarColorHex',
+          'studyingActive', 'activeSubjectTag', 'activeMode', 'sessionStartedEpochMs',
+          'dailyDayKey', 'dailyMinutes', 'weeklyWeekKey', 'weeklyMinutes',
+          'joinedGroupIds', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'displayName', 'avatarEmoji', 'avatarColorHex',
+          'studyingActive', 'activeSubjectTag', 'activeMode', 'sessionStartedEpochMs',
+          'dailyDayKey', 'dailyMinutes', 'weeklyWeekKey', 'weeklyMinutes',
+          'joinedGroupIds', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 30 &&
+        data.avatarEmoji is string && data.avatarEmoji.size() >= 1 && data.avatarEmoji.size() <= 16 &&
+        data.avatarColorHex is int &&
+        data.studyingActive is bool &&
+        data.activeSubjectTag is string && data.activeSubjectTag.size() <= 30 &&
+        isValidMode(data.activeMode) &&
+        data.sessionStartedEpochMs is int && data.sessionStartedEpochMs >= 0 &&
+        data.dailyDayKey is string && data.dailyDayKey.size() <= 16 &&
+        data.dailyMinutes is int && data.dailyMinutes >= 0 && data.dailyMinutes <= 1440 &&
+        data.weeklyWeekKey is string && data.weeklyWeekKey.size() <= 16 &&
+        data.weeklyMinutes is int && data.weeklyMinutes >= 0 && data.weeklyMinutes <= 10080 &&
+        data.joinedGroupIds is list && data.joinedGroupIds.size() <= 25 &&
+        (data.joinedGroupIds.size() == 0 || data.joinedGroupIds[0] is string) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidInviteCodeDoc(data, code) {
+      return data.keys().hasAll(['code', 'groupId', 'groupName', 'ownerId', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'groupId', 'groupName', 'ownerId', 'createdAt']) &&
+        data.code is string && data.code == code && isValidInviteCode(data.code) &&
+        data.groupId is string && isValidId(data.groupId) &&
+        data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 40 &&
+        data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidStudyGroup(data) {
+      return data.keys().hasAll(['name', 'inviteCode', 'ownerId', 'memberUids', 'memberCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'inviteCode', 'ownerId', 'memberUids', 'memberCount', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+        data.inviteCode is string && isValidInviteCode(data.inviteCode) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+        data.memberUids[0] is string &&
+        data.memberCount is int && data.memberCount == data.memberUids.size() &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGroupMember(data, groupId, memberUid) {
+      return data.keys().hasAll([
+          'userId', 'groupId', 'displayName', 'avatarEmoji', 'avatarColorHex',
+          'studyingActive', 'activeSubjectTag', 'activeMode', 'sessionStartedEpochMs',
+          'dailyDayKey', 'dailyMinutes', 'weeklyWeekKey', 'weeklyMinutes',
+          'joinedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'groupId', 'displayName', 'avatarEmoji', 'avatarColorHex',
+          'studyingActive', 'activeSubjectTag', 'activeMode', 'sessionStartedEpochMs',
+          'dailyDayKey', 'dailyMinutes', 'weeklyWeekKey', 'weeklyMinutes',
+          'joinedAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == memberUid && data.userId == request.auth.uid &&
+        data.groupId is string && data.groupId == groupId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 30 &&
+        data.avatarEmoji is string && data.avatarEmoji.size() >= 1 && data.avatarEmoji.size() <= 16 &&
+        data.avatarColorHex is int &&
+        data.studyingActive is bool &&
+        data.activeSubjectTag is string && data.activeSubjectTag.size() <= 30 &&
+        isValidMode(data.activeMode) &&
+        data.sessionStartedEpochMs is int && data.sessionStartedEpochMs >= 0 &&
+        data.dailyDayKey is string && data.dailyDayKey.size() <= 16 &&
+        data.dailyMinutes is int && data.dailyMinutes >= 0 && data.dailyMinutes <= 1440 &&
+        data.weeklyWeekKey is string && data.weeklyWeekKey.size() <= 16 &&
+        data.weeklyMinutes is int && data.weeklyMinutes >= 0 && data.weeklyMinutes <= 10080 &&
+        data.joinedAt is timestamp && data.joinedAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Collection 1: /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        request.auth.uid == userId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt && (
+          // Action: Edit display name / avatar
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'avatarEmoji', 'avatarColorHex', 'updatedAt'
+          ]) ||
+          // Action: Sync live focus presence & verified stats
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'studyingActive', 'activeSubjectTag', 'activeMode', 'sessionStartedEpochMs',
+            'dailyDayKey', 'dailyMinutes', 'weeklyWeekKey', 'weeklyMinutes', 'updatedAt'
+          ]) ||
+          // Action: Join or leave a group
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'joinedGroupIds', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- Collection 2: /invite_codes/{code} ---
+    match /invite_codes/{code} {
+      // Direct code lookup only (no scraping via list)
+      allow get: if isSignedIn() && isValidInviteCode(code);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidInviteCode(code) &&
+        isValidInviteCodeDoc(incoming(), code) &&
+        existsAfter(/databases/$(database)/documents/study_groups/$(incoming().groupId));
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+        isValidInviteCode(code) &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // --- Collection 3: /study_groups/{groupId} ---
+    match /study_groups/{groupId} {
+      allow get: if isSignedIn() && isValidId(groupId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+        isValidId(groupId) &&
+        isValidStudyGroup(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().memberUids.size() == 1 &&
+        incoming().memberUids[0] == request.auth.uid &&
+        incoming().memberCount == 1 &&
+        existsAfter(/databases/$(database)/documents/invite_codes/$(incoming().inviteCode)) &&
+        existsAfter(/databases/$(database)/documents/study_groups/$(groupId)/members/$(request.auth.uid));
+
+      allow update: if isSignedIn() &&
+        isValidId(groupId) &&
+        isValidStudyGroup(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().inviteCode == existing().inviteCode &&
+        incoming().createdAt == existing().createdAt && (
+          // Action: Join group (add self only, atomically creating member doc)
+          (
+            !(request.auth.uid in existing().memberUids) &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().memberUids.hasAll(existing().memberUids) &&
+            incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+            incoming().memberCount == existing().memberCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberCount', 'updatedAt']) &&
+            existsAfter(/databases/$(database)/documents/study_groups/$(groupId)/members/$(request.auth.uid))
+          ) ||
+          // Action: Leave group (non-owner removes self only)
+          (
+            request.auth.uid in existing().memberUids &&
+            request.auth.uid != existing().ownerId &&
+            !(request.auth.uid in incoming().memberUids) &&
+            existing().memberUids.hasAll(incoming().memberUids) &&
+            incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+            incoming().memberCount == existing().memberCount - 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberCount', 'updatedAt'])
+          ) ||
+          // Action: Owner renames group
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(groupId) && existing().ownerId == request.auth.uid;
+
+      // --- Subcollection 4: /study_groups/{groupId}/members/{memberUid} ---
+      match /members/{memberUid} {
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(memberUid) && isGroupMember(groupId);
+        allow list: if isSignedIn() && isValidId(groupId) && isGroupMember(groupId);
+
+        allow create: if isSignedIn() &&
+          isValidId(groupId) &&
+          isValidId(memberUid) &&
+          request.auth.uid == memberUid &&
+          isValidGroupMember(incoming(), groupId, memberUid) &&
+          isGroupMemberAfter(groupId);
+
+        allow update: if isSignedIn() &&
+          isValidId(groupId) &&
+          isValidId(memberUid) &&
+          isValidGroupMember(incoming(), groupId, memberUid) &&
+          request.auth.uid == memberUid &&
+          incoming().userId == existing().userId &&
+          incoming().groupId == existing().groupId &&
+          incoming().joinedAt == existing().joinedAt &&
+          isGroupMember(groupId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'avatarEmoji', 'avatarColorHex',
+            'studyingActive', 'activeSubjectTag', 'activeMode', 'sessionStartedEpochMs',
+            'dailyDayKey', 'dailyMinutes', 'weeklyWeekKey', 'weeklyMinutes', 'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn() &&
+          isValidId(groupId) &&
+          isValidId(memberUid) && (
+            request.auth.uid == memberUid ||
+            get(/databases/$(database)/documents/study_groups/$(groupId)).data.ownerId == request.auth.uid
+          );
+      }
+    }
+  }
+}

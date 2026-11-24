@@ -1,0 +1,219 @@
+<resources>
+    <string name="app_name">FocusLock</string>
+
+    <!-- Navigation -->
+    <string name="nav_focus">Focus</string>
+    <string name="nav_blocker">Blocker</string>
+    <string name="nav_groups">Groups</string>
+    <string name="nav_insights">Insights</string>
+
+    <!-- Top Bar & Common -->
+    <string name="cd_ambient_sounds">Ambient study sounds</string>
+    <string name="cd_schedule_planner">Open schedule planner</string>
+    <string name="cd_navigate_back">Navigate back</string>
+    <string name="cd_edit_goal">Edit daily focus goal</string>
+    <string name="cd_pomodoro_settings">Customize Pomodoro intervals</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_add">Add</string>
+    <string name="action_done">Done</string>
+
+    <!-- Focus Header Stats -->
+    <string name="stat_streak_label">Study Streak</string>
+    <string name="stat_streak_days">%1$d %2$s</string>
+    <string name="stat_today_label">Today\'s Focus</string>
+    <string name="stat_goal_progress">%1$d / %2$d min</string>
+
+    <!-- Timer Modes & Phases -->
+    <string name="mode_pomodoro">Pomodoro</string>
+    <string name="mode_custom">Custom</string>
+    <string name="mode_stopwatch">Stopwatch</string>
+    <string name="phase_focus">Focus Session</string>
+    <string name="phase_short_break">Short Break</string>
+    <string name="phase_long_break">Long Break</string>
+    <string name="custom_duration_label">Focus Duration</string>
+    <string name="duration_minutes_format">%1$d min</string>
+
+    <!-- Timer Controls -->
+    <string name="action_start">Start Focus</string>
+    <string name="action_start_break">Start Break</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_give_up">Give Up</string>
+    <string name="action_finish">Finish</string>
+    <string name="action_skip_break">Skip Break</string>
+
+    <!-- Strict Mode -->
+    <string name="strict_mode_title">Strict Mode</string>
+    <string name="strict_mode_subtitle">Blocks distracting apps, Settings, and Installer until your focus timer ends.</string>
+
+    <!-- Subject Tags -->
+    <string name="tags_section_label">Subject</string>
+    <string name="tag_add_chip">+ Add</string>
+    <string name="dialog_add_tag_title">New Subject Tag</string>
+    <string name="dialog_add_tag_placeholder">e.g. History, Design, Thesis</string>
+    <string name="dialog_add_tag_color">Accent Color</string>
+
+    <!-- Goal & Pomodoro Dialogs -->
+    <string name="dialog_daily_goal_title">Daily Focus Goal</string>
+    <string name="dialog_daily_goal_subtitle">Set how many minutes you aim to focus each day.</string>
+    <string name="dialog_pomodoro_title">Pomodoro Intervals</string>
+    <string name="label_focus_minutes">Focus</string>
+    <string name="label_short_break_minutes">Short Break</string>
+    <string name="label_long_break_minutes">Long Break</string>
+
+    <!-- Give Up Confirmation -->
+    <string name="dialog_give_up_title">End Focus Session?</string>
+    <string name="dialog_give_up_body_save">You\'ve focused for %1$d min. Stopping now will still log your completed minutes to %2$s.</string>
+    <string name="dialog_give_up_body_short">Less than 1 minute has elapsed. Stopping now will discard this session.</string>
+
+    <!-- Session Logged Feedback -->
+    <string name="snackbar_session_logged">Logged %1$d min to %2$s</string>
+    <string name="snackbar_session_too_short">Focus at least 1 minute to log a session</string>
+    <string name="snackbar_break_complete">Break complete! Ready for your next focus block.</string>
+    <string name="recent_sessions_title">Today\'s Sessions</string>
+    <string name="recent_sessions_empty">Complete or log a session (1+ min) to build your streak.</string>
+
+    <!-- Ambient Sounds Sheet -->
+    <string name="ambient_sheet_title">Ambient Soundscapes</string>
+    <string name="ambient_sheet_subtitle">Real-time procedural audio synthesized on device</string>
+    <string name="sound_rain">Rain</string>
+    <string name="sound_rain_desc">Gentle rainfall with layered droplet texture</string>
+    <string name="sound_brown">Brown Noise</string>
+    <string name="sound_brown_desc">Deep, warm low-frequency rumble for deep work</string>
+    <string name="sound_white">White Noise</string>
+    <string name="sound_white_desc">Balanced broadband spectrum to mask distractions</string>
+    <string name="sound_volume_label">Master Volume</string>
+    <string name="sound_stop_all">Mute All</string>
+
+    <!-- Schedule Planner -->
+    <string name="schedule_title">Schedule Planner</string>
+    <string name="schedule_subtitle">Recurring focus blocks with local reminders</string>
+    <string name="schedule_add_block">New Block</string>
+    <string name="schedule_empty_title">No Focus Blocks Yet</string>
+    <string name="schedule_empty_subtitle">Plan recurring study blocks and get local reminders right when it\'s time to lock in.</string>
+    <string name="schedule_dialog_title">Create Focus Block</string>
+    <string name="schedule_field_title">Block Title</string>
+    <string name="schedule_field_title_hint">e.g. Deep Coding Sprint</string>
+    <string name="schedule_field_time">Start Time</string>
+    <string name="schedule_field_duration">Duration</string>
+    <string name="schedule_field_days">Repeat On</string>
+    <string name="schedule_permission_note">Allow notifications so FocusLock can remind you when a scheduled block starts.</string>
+    <string name="notification_channel_name">Focus Reminders</string>
+    <string name="notification_channel_desc">Local reminders for scheduled recurring focus blocks</string>
+    <string name="notification_title_format">Time to Focus: %1$s</string>
+    <string name="notification_body_format">%1$d min focus block (%2$s) is scheduled to begin now.</string>
+
+    <!-- Placeholder Tabs -->
+    <string name="placeholder_phase_badge_blocker">Coming in Phase 3</string>
+    <string name="placeholder_blocker_title">App &amp; Website Blocker</string>
+    <string name="placeholder_blocker_desc">Automatically shield yourself from distracting apps and social feeds during active FocusLock sessions and scheduled blocks.</string>
+
+    <string name="placeholder_phase_badge_groups">Coming in Phase 4</string>
+    <string name="placeholder_groups_title">Focus Groups &amp; Rooms</string>
+    <string name="placeholder_groups_desc">Study side-by-side in quiet accountability rooms, share live Pomodoro timers, and keep streaks alive together.</string>
+
+    <string name="placeholder_phase_badge_insights">Coming in Phase 2</string>
+    <string name="placeholder_insights_title">Deep Focus Insights</string>
+    <string name="placeholder_insights_desc">Explore weekly heatmaps, subject breakdowns, peak productivity hours, and long-term streak trends from your logged sessions.</string>
+
+    <!-- Groups Tab & Auth -->
+    <string name="groups_sign_in_title">Study Together in Real Time</string>
+    <string name="groups_sign_in_subtitle">Sign in with Google to create private study rooms, see who is focusing live, and compete on daily &amp; weekly leaderboards.</string>
+    <string name="groups_sign_in_button">Sign in with Google</string>
+    <string name="groups_sign_out">Sign out</string>
+    <string name="groups_profile_setup_title">Set Up Your Study Profile</string>
+    <string name="groups_profile_setup_subtitle">Choose a display name and avatar shown to friends inside your study groups.</string>
+    <string name="groups_profile_edit_title">Edit Study Profile</string>
+    <string name="groups_display_name_label">Display Name</string>
+    <string name="groups_display_name_placeholder">e.g. Alex, Maya, NightOwl</string>
+    <string name="groups_avatar_emoji_label">Pick Avatar</string>
+    <string name="groups_avatar_color_label">Accent Color</string>
+    <string name="groups_profile_save_continue">Save &amp; Continue</string>
+    <string name="groups_create_button">Create Group</string>
+    <string name="groups_join_button">Join by Code</string>
+    <string name="groups_empty_title">No Study Groups Yet</string>
+    <string name="groups_empty_subtitle">Create a private group to get a 6-character invite code, or enter a friend\'s code to join their room.</string>
+    <string name="groups_create_dialog_title">Create Private Study Group</string>
+    <string name="groups_group_name_label">Group Name</string>
+    <string name="groups_group_name_placeholder">e.g. CS Finals Crew, Med Study</string>
+    <string name="groups_join_dialog_title">Join Study Group</string>
+    <string name="groups_invite_code_label">6-Character Invite Code</string>
+    <string name="groups_invite_code_placeholder">e.g. K7M9PX</string>
+    <string name="groups_share_invite">Share Invite Code</string>
+    <string name="groups_share_message_format">Join my FocusLock study group \"%1$s\"! Use invite code: %2$s</string>
+    <string name="groups_studying_now_title">Studying Now</string>
+    <string name="groups_studying_now_empty">No one is running a focus timer right now. Start one in the Focus tab to appear here live!</string>
+    <string name="groups_leaderboard_title">Leaderboard</string>
+    <string name="groups_leaderboard_daily">Daily</string>
+    <string name="groups_leaderboard_weekly">Weekly</string>
+    <string name="groups_leave_group">Leave Group</string>
+    <string name="groups_delete_group">Delete Group</string>
+    <string name="cd_edit_profile">Edit study profile</string>
+    <string name="cd_share_invite">Share invite code</string>
+
+    <!-- Accessibility Service & Permissions Setup -->
+    <string name="accessibility_service_label">FocusLock App Blocker</string>
+    <string name="accessibility_service_description">Monitors foreground app switches so FocusLock can block distracted apps during focus sessions, enforce daily limits, and lock Settings in Strict Mode.</string>
+    <string name="permissions_card_title">Permissions Setup</string>
+    <string name="permissions_card_subtitle_all_granted">All system shields are active and ready.</string>
+    <string name="permissions_card_subtitle_pending">%1$d of 4 permissions granted. Tap any item to configure.</string>
+    <string name="permission_status_granted">Granted</string>
+    <string name="permission_status_required">Required</string>
+    <string name="permission_usage_title">Usage Access</string>
+    <string name="permission_usage_desc">Reads app screen time for Insights &amp; daily limits</string>
+    <string name="permission_overlay_title">Display Over Other Apps</string>
+    <string name="permission_overlay_desc">Shows the FocusLock shield overlay when blocked</string>
+    <string name="permission_accessibility_title">Accessibility Service</string>
+    <string name="permission_accessibility_desc">Detects foreground apps &amp; enforces Strict Mode</string>
+    <string name="permission_battery_title">Ignore Battery Optimizations</string>
+    <string name="permission_battery_desc">Keeps timers and blocker shields reliable in background</string>
+    <string name="cd_refresh_permissions">Refresh permissions status</string>
+
+    <!-- Insights Tab -->
+    <string name="insights_title">Insights</string>
+    <string name="insights_subtitle">Screen time &amp; focus analytics</string>
+    <string name="insights_screen_time_today">Screen Time Today</string>
+    <string name="insights_focus_time_today">Focus Time Today</string>
+    <string name="insights_chart_title">7-Day Focus vs. Screen Time</string>
+    <string name="insights_chart_legend_focus">Focus Time</string>
+    <string name="insights_chart_legend_screen">Phone Screen Time</string>
+    <string name="insights_most_used_title">Most-Used Apps</string>
+    <string name="insights_range_today">Today</string>
+    <string name="insights_range_7days">Past 7 Days</string>
+    <string name="insights_usage_permission_needed_title">Grant Usage Access to See Screen Time</string>
+    <string name="insights_usage_permission_needed_desc">Enable Usage Access above to inspect today\'s screen time, 7-day trends, and your most-used apps.</string>
+    <string name="insights_open_usage_settings">Open Usage Access</string>
+    <string name="insights_no_usage_data">No app usage recorded for this timeframe yet.</string>
+    <string name="cd_refresh_insights">Refresh usage insights</string>
+
+    <!-- Blocker Tab -->
+    <string name="blocker_title">App Blocker</string>
+    <string name="blocker_subtitle">Rules, daily limits &amp; Strict Mode</string>
+    <string name="blocker_search_placeholder">Search installed apps…</string>
+    <string name="blocker_filter_all">All Apps</string>
+    <string name="blocker_filter_blocked">Focus Block</string>
+    <string name="blocker_filter_limited">Daily Limit</string>
+    <string name="blocker_focus_toggle_label">Block During Focus</string>
+    <string name="blocker_daily_limit_off">No Limit</string>
+    <string name="blocker_daily_limit_format">%1$dm / day</string>
+    <string name="blocker_daily_limit_dialog_title">Daily Time Limit</string>
+    <string name="blocker_daily_limit_dialog_subtitle">Block %1$s once daily usage reaches this limit.</string>
+    <string name="blocker_strict_banner_active">Strict Mode Active — Settings &amp; Installer locked while focusing</string>
+    <string name="blocker_strict_banner_armed">Strict Mode Armed — Will lock Settings &amp; Installer when focus starts</string>
+    <string name="blocker_empty_search">No matching launchable apps found.</string>
+    <string name="cd_clear_search">Clear search</string>
+
+    <!-- Blocking Overlay Activity -->
+    <string name="overlay_title">FocusLock Shield</string>
+    <string name="overlay_reason_focus">Blocked During Active Focus Session</string>
+    <string name="overlay_reason_strict">Protected by Strict Mode</string>
+    <string name="overlay_reason_daily_limit">Daily Usage Limit Reached</string>
+    <string name="overlay_remaining_label">Remaining Focus Time</string>
+    <string name="overlay_stopwatch_label">Elapsed Focus Time</string>
+    <string name="overlay_back_to_focus">Back to Focus</string>
+    <string name="overlay_strict_disabled_toast">Developer hatch activated: Strict Mode disabled.</string>
+    <string name="overlay_daily_limit_detail">You\'ve reached your %1$d min daily limit for this app.</string>
+</resources>

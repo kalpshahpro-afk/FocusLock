@@ -1,0 +1,271 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "FocusLock user social profile, live study presence state, and synced daily/weekly verified focus totals.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User-chosen display name shown in study groups (1-30 chars)."
+        },
+        "avatarEmoji": {
+          "type": "string",
+          "description": "Single emoji avatar chosen by the user."
+        },
+        "avatarColorHex": {
+          "type": "integer",
+          "description": "ARGB hex color integer for avatar background accent."
+        },
+        "studyingActive": {
+          "type": "boolean",
+          "description": "True when the user currently has a live focus timer running."
+        },
+        "activeSubjectTag": {
+          "type": "string",
+          "description": "Subject tag currently being studied."
+        },
+        "activeMode": {
+          "type": "string",
+          "enum": ["", "POMODORO", "CUSTOM", "STOPWATCH"],
+          "description": "Active focus timer mode."
+        },
+        "sessionStartedEpochMs": {
+          "type": "integer",
+          "description": "Epoch milliseconds anchor for live elapsed timer calculation."
+        },
+        "dailyDayKey": {
+          "type": "string",
+          "description": "Local calendar day key (YYYY-MM-DD) for dailyMinutes."
+        },
+        "dailyMinutes": {
+          "type": "integer",
+          "description": "Total verified focus minutes logged today."
+        },
+        "weeklyWeekKey": {
+          "type": "string",
+          "description": "ISO week key (YYYY-Www) for weeklyMinutes."
+        },
+        "weeklyMinutes": {
+          "type": "integer",
+          "description": "Total verified focus minutes logged this week."
+        },
+        "joinedGroupIds": {
+          "type": "array",
+          "description": "Bounded list (max 25) of study group IDs the user belongs to."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on every write."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "avatarEmoji",
+        "avatarColorHex",
+        "studyingActive",
+        "activeSubjectTag",
+        "activeMode",
+        "sessionStartedEpochMs",
+        "dailyDayKey",
+        "dailyMinutes",
+        "weeklyWeekKey",
+        "weeklyMinutes",
+        "joinedGroupIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InviteCode": {
+      "title": "InviteCode",
+      "description": "Immutable 6-character uppercase invite code mapping directly to a private study group.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "6-character uppercase alphanumeric invite code matching document ID."
+        },
+        "groupId": {
+          "type": "string",
+          "description": "Target study_groups document ID."
+        },
+        "groupName": {
+          "type": "string",
+          "description": "Display name of the private study group."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the creator who owns the group."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["code", "groupId", "groupName", "ownerId", "createdAt"]
+    },
+    "StudyGroup": {
+      "title": "StudyGroup",
+      "description": "Private study group with invite code and bounded membership list.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name of the study group (1-40 chars)."
+        },
+        "inviteCode": {
+          "type": "string",
+          "description": "Unique 6-character uppercase invite code."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the group creator."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (1-50) of member UIDs."
+        },
+        "memberCount": {
+          "type": "integer",
+          "description": "Current number of members in the group."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "name",
+        "inviteCode",
+        "ownerId",
+        "memberUids",
+        "memberCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GroupMember": {
+      "title": "GroupMember",
+      "description": "Per-member live focus presence and verified daily/weekly leaderboard stats inside a study group.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Member Firebase Auth UID matching document ID."
+        },
+        "groupId": {
+          "type": "string",
+          "description": "Parent study group ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Member display name (1-30 chars)."
+        },
+        "avatarEmoji": {
+          "type": "string",
+          "description": "Member avatar emoji."
+        },
+        "avatarColorHex": {
+          "type": "integer",
+          "description": "ARGB hex color integer for avatar background."
+        },
+        "studyingActive": {
+          "type": "boolean",
+          "description": "True when the member currently has a Focus timer running."
+        },
+        "activeSubjectTag": {
+          "type": "string",
+          "description": "Active subject tag being studied."
+        },
+        "activeMode": {
+          "type": "string",
+          "enum": ["", "POMODORO", "CUSTOM", "STOPWATCH"],
+          "description": "Active focus timer mode."
+        },
+        "sessionStartedEpochMs": {
+          "type": "integer",
+          "description": "Epoch milliseconds anchor for live elapsed timer."
+        },
+        "dailyDayKey": {
+          "type": "string",
+          "description": "Local calendar day key (YYYY-MM-DD)."
+        },
+        "dailyMinutes": {
+          "type": "integer",
+          "description": "Verified focus minutes logged today."
+        },
+        "weeklyWeekKey": {
+          "type": "string",
+          "description": "ISO week key (YYYY-Www)."
+        },
+        "weeklyMinutes": {
+          "type": "integer",
+          "description": "Verified focus minutes logged this week."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on join."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on update."
+        }
+      },
+      "required": [
+        "userId",
+        "groupId",
+        "displayName",
+        "avatarEmoji",
+        "avatarColorHex",
+        "studyingActive",
+        "activeSubjectTag",
+        "activeMode",
+        "sessionStartedEpochMs",
+        "dailyDayKey",
+        "dailyMinutes",
+        "weeklyWeekKey",
+        "weeklyMinutes",
+        "joinedAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-scoped user profile, live presence state, and verified focus totals."
+    },
+    "/invite_codes/{code}": {
+      "schema": { "$ref": "#/entities/InviteCode" },
+      "description": "Direct-lookup 6-character uppercase invite code pointing to a private study group."
+    },
+    "/study_groups/{groupId}": {
+      "schema": { "$ref": "#/entities/StudyGroup" },
+      "description": "Private study group metadata and bounded membership list."
+    },
+    "/study_groups/{groupId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/GroupMember" },
+      "description": "Real-time member study presence and daily/weekly leaderboard metrics inside a group."
+    }
+  }
+}
