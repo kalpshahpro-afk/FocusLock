@@ -22,6 +22,23 @@ data class ActiveFocusRuntimeState(
 )
 
 /**
+ * Short-form video blocking preferences mirrored from Room (UserSettingsEntity) so the
+ * accessibility service can read them synchronously, the same way it reads strict mode.
+ */
+data class ShortFormBlockSettings(
+    val blockInstagramReels: Boolean = false,
+    val instagramReelsAlwaysActive: Boolean = false,
+    val blockYoutubeShorts: Boolean = false,
+    val youtubeShortsAlwaysActive: Boolean = false
+) {
+    fun reelsBlockingApplies(isFocusSessionRunning: Boolean): Boolean =
+        blockInstagramReels && (instagramReelsAlwaysActive || isFocusSessionRunning)
+
+    fun shortsBlockingApplies(isFocusSessionRunning: Boolean): Boolean =
+        blockYoutubeShorts && (youtubeShortsAlwaysActive || isFocusSessionRunning)
+}
+
+/**
  * Process-wide reactive bridge between FocusViewModel, FocusAccessibilityService,
  * and BlockingOverlayActivity so foreground blocking decisions are instantaneous.
  */
@@ -34,6 +51,17 @@ object ActiveFocusSessionStore {
 
     val current: ActiveFocusRuntimeState
         get() = _state.value
+
+    private val _shortFormSettings = MutableStateFlow(ShortFormBlockSettings())
+    val shortFormSettings: StateFlow<ShortFormBlockSettings> = _shortFormSettings.asStateFlow()
+
+    fun setShortFormSettings(settings: ShortFormBlockSettings) {
+        _shortFormSettings.value = settings
+    }
+
+    fun updateShortFormSettings(transform: (ShortFormBlockSettings) -> ShortFormBlockSettings) {
+        _shortFormSettings.update(transform)
+    }
 
     fun updateFocusRuntime(
         isFocusSessionRunning: Boolean,

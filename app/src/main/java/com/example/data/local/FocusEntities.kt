@@ -53,7 +53,11 @@ data class UserSettingsEntity(
     val pomodoroShortBreakMinutes: Int = 5,
     val pomodoroLongBreakMinutes: Int = 15,
     val customCountdownMinutes: Int = 45,
-    val ambientVolume: Float = 0.6f
+    val ambientVolume: Float = 0.6f,
+    val blockInstagramReels: Boolean = false,
+    val instagramReelsAlwaysActive: Boolean = false,
+    val blockYoutubeShorts: Boolean = false,
+    val youtubeShortsAlwaysActive: Boolean = false
 )
 
 @Entity(tableName = "app_block_rules")

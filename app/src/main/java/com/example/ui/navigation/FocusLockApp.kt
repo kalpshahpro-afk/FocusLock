@@ -318,6 +318,10 @@ fun FocusLockApp() {
                             onToggleBlockDuringFocus = blockerViewModel::toggleBlockDuringFocus,
                             onSetDailyLimit = blockerViewModel::setDailyLimitMinutes,
                             onToggleStrictMode = blockerViewModel::toggleStrictMode,
+                            onToggleBlockInstagramReels = blockerViewModel::setBlockInstagramReels,
+                            onSetInstagramReelsAlwaysActive = blockerViewModel::setInstagramReelsAlwaysActive,
+                            onToggleBlockYoutubeShorts = blockerViewModel::setBlockYoutubeShorts,
+                            onSetYoutubeShortsAlwaysActive = blockerViewModel::setYoutubeShortsAlwaysActive,
                             onRefresh = blockerViewModel::refresh
                         )
                     }

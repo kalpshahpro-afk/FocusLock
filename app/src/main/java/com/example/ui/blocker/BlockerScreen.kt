@@ -82,6 +82,9 @@ import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.WarmAmber
 import com.example.ui.theme.WarmAmberContainer
 import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.VideoLibrary
 
 @Composable
 fun BlockerScreen(
@@ -91,6 +94,10 @@ fun BlockerScreen(
     onToggleBlockDuringFocus: (BlockerAppItem, Boolean) -> Unit,
     onSetDailyLimit: (BlockerAppItem, Int) -> Unit,
     onToggleStrictMode: (Boolean) -> Unit,
+    onToggleBlockInstagramReels: (Boolean) -> Unit,
+    onSetInstagramReelsAlwaysActive: (Boolean) -> Unit,
+    onToggleBlockYoutubeShorts: (Boolean) -> Unit,
+    onSetYoutubeShortsAlwaysActive: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -166,6 +173,50 @@ fun BlockerScreen(
                     strictModeEnabled = uiState.strictModeEnabled,
                     isFocusRunning = uiState.isFocusSessionRunning,
                     onToggleStrictMode = onToggleStrictMode
+                )
+            }
+
+            // Short-form video blocking
+            item(key = "blocker_short_form_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.shortform_section_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = stringResource(R.string.shortform_section_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            item(key = "blocker_short_form_instagram") {
+                ShortFormBlockCard(
+                    icon = Icons.Rounded.VideoLibrary,
+                    title = stringResource(R.string.shortform_instagram_title),
+                    subtitle = stringResource(R.string.shortform_instagram_subtitle),
+                    blockEnabled = uiState.blockInstagramReels,
+                    alwaysActive = uiState.instagramReelsAlwaysActive,
+                    isFocusRunning = uiState.isFocusSessionRunning,
+                    onToggleBlock = onToggleBlockInstagramReels,
+                    onSetAlwaysActive = onSetInstagramReelsAlwaysActive,
+                    testTagPrefix = "blocker_reels"
+                )
+            }
+
+            item(key = "blocker_short_form_youtube") {
+                ShortFormBlockCard(
+                    icon = Icons.Rounded.Movie,
+                    title = stringResource(R.string.shortform_youtube_title),
+                    subtitle = stringResource(R.string.shortform_youtube_subtitle),
+                    blockEnabled = uiState.blockYoutubeShorts,
+                    alwaysActive = uiState.youtubeShortsAlwaysActive,
+                    isFocusRunning = uiState.isFocusSessionRunning,
+                    onToggleBlock = onToggleBlockYoutubeShorts,
+                    onSetAlwaysActive = onSetYoutubeShortsAlwaysActive,
+                    testTagPrefix = "blocker_shorts"
                 )
             }
 
@@ -389,6 +440,139 @@ private fun StrictModeBlockerCard(
             )
         }
     }
+}
+
+@Composable
+private fun ShortFormBlockCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    blockEnabled: Boolean,
+    alwaysActive: Boolean,
+    isFocusRunning: Boolean,
+    onToggleBlock: (Boolean) -> Unit,
+    onSetAlwaysActive: (Boolean) -> Unit,
+    testTagPrefix: String
+) {
+    val activeNow = blockEnabled && (alwaysActive || isFocusRunning)
+    val accent = when {
+        activeNow -> SoftTeal
+        blockEnabled -> ElectricIndigo
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val iconBg = when {
+        activeNow -> SoftTealContainer
+        blockEnabled -> ElectricIndigoContainer
+        else -> SurfaceContainerHigh
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = ElevatedCardSurface),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (blockEnabled) accent.copy(alpha = 0.45f) else SubtleOutline
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("${testTagPrefix}_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(iconBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = when {
+                            activeNow -> stringResource(R.string.shortform_status_active)
+                            blockEnabled -> stringResource(R.string.shortform_status_armed)
+                            else -> subtitle
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Switch(
+                    checked = blockEnabled,
+                    onCheckedChange = onToggleBlock,
+                    modifier = Modifier.testTag("${testTagPrefix}_switch")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ShortFormModeChip(
+                    label = stringResource(R.string.shortform_mode_focus_only),
+                    selected = !alwaysActive,
+                    enabled = blockEnabled,
+                    onClick = { onSetAlwaysActive(false) },
+                    testTag = "${testTagPrefix}_mode_focus_only"
+                )
+                ShortFormModeChip(
+                    label = stringResource(R.string.shortform_mode_always),
+                    selected = alwaysActive,
+                    enabled = blockEnabled,
+                    onClick = { onSetAlwaysActive(true) },
+                    testTag = "${testTagPrefix}_mode_always"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortFormModeChip(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        enabled = enabled,
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium
+            )
+        },
+        modifier = Modifier.testTag(testTag)
+    )
 }
 
 @Composable

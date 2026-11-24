@@ -39,6 +39,10 @@ data class BlockerAppItem(
 data class BlockerUiState(
     val permissionsStatus: SystemPermissionsStatus = SystemPermissionsStatus(),
     val strictModeEnabled: Boolean = false,
+    val blockInstagramReels: Boolean = false,
+    val instagramReelsAlwaysActive: Boolean = false,
+    val blockYoutubeShorts: Boolean = false,
+    val youtubeShortsAlwaysActive: Boolean = false,
     val isFocusSessionRunning: Boolean = false,
     val searchQuery: String = "",
     val activeFilter: BlockerAppFilter = BlockerAppFilter.ALL,
@@ -103,6 +107,10 @@ class BlockerViewModel(
         BlockerUiState(
             permissionsStatus = perms,
             strictModeEnabled = settings.strictModeEnabled,
+            blockInstagramReels = settings.blockInstagramReels,
+            instagramReelsAlwaysActive = settings.instagramReelsAlwaysActive,
+            blockYoutubeShorts = settings.blockYoutubeShorts,
+            youtubeShortsAlwaysActive = settings.youtubeShortsAlwaysActive,
             isFocusSessionRunning = runtime.isFocusSessionRunning,
             searchQuery = query,
             activeFilter = filter,
@@ -145,6 +153,34 @@ class BlockerViewModel(
         viewModelScope.launch {
             repository.updateStrictMode(enabled)
             ActiveFocusSessionStore.updateStrictModeFlag(enabled)
+        }
+    }
+
+    fun setBlockInstagramReels(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateBlockInstagramReels(enabled)
+            ActiveFocusSessionStore.updateShortFormSettings { it.copy(blockInstagramReels = enabled) }
+        }
+    }
+
+    fun setInstagramReelsAlwaysActive(alwaysActive: Boolean) {
+        viewModelScope.launch {
+            repository.updateInstagramReelsAlwaysActive(alwaysActive)
+            ActiveFocusSessionStore.updateShortFormSettings { it.copy(instagramReelsAlwaysActive = alwaysActive) }
+        }
+    }
+
+    fun setBlockYoutubeShorts(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateBlockYoutubeShorts(enabled)
+            ActiveFocusSessionStore.updateShortFormSettings { it.copy(blockYoutubeShorts = enabled) }
+        }
+    }
+
+    fun setYoutubeShortsAlwaysActive(alwaysActive: Boolean) {
+        viewModelScope.launch {
+            repository.updateYoutubeShortsAlwaysActive(alwaysActive)
+            ActiveFocusSessionStore.updateShortFormSettings { it.copy(youtubeShortsAlwaysActive = alwaysActive) }
         }
     }
 

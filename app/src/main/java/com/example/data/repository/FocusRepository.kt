@@ -108,6 +108,26 @@ class FocusRepository(database: FocusDatabase) {
         settingsDao.upsertSettings(current.copy(strictModeEnabled = enabled))
     }
 
+    suspend fun updateBlockInstagramReels(enabled: Boolean) {
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(blockInstagramReels = enabled))
+    }
+
+    suspend fun updateInstagramReelsAlwaysActive(alwaysActive: Boolean) {
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(instagramReelsAlwaysActive = alwaysActive))
+    }
+
+    suspend fun updateBlockYoutubeShorts(enabled: Boolean) {
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(blockYoutubeShorts = enabled))
+    }
+
+    suspend fun updateYoutubeShortsAlwaysActive(alwaysActive: Boolean) {
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(youtubeShortsAlwaysActive = alwaysActive))
+    }
+
     suspend fun updatePomodoroConfig(focusMin: Int, shortBreakMin: Int, longBreakMin: Int) {
         val current = settingsDao.getSettings() ?: UserSettingsEntity()
         settingsDao.upsertSettings(

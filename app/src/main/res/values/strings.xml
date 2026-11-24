@@ -216,4 +216,18 @@
     <string name="overlay_back_to_focus">Back to Focus</string>
     <string name="overlay_strict_disabled_toast">Developer hatch activated: Strict Mode disabled.</string>
     <string name="overlay_daily_limit_detail">You\'ve reached your %1$d min daily limit for this app.</string>
+
+    <!-- Short-Form Video Blocking -->
+    <string name="shortform_section_title">Short-Form Video</string>
+    <string name="shortform_section_subtitle">Keep the apps you need, skip the endless scroll.</string>
+    <string name="shortform_instagram_title">Block Instagram Reels</string>
+    <string name="shortform_instagram_subtitle">Steps back out when the Reels feed opens</string>
+    <string name="shortform_youtube_title">Block YouTube Shorts</string>
+    <string name="shortform_youtube_subtitle">Steps back out when the Shorts player opens</string>
+    <string name="shortform_status_active">Active — blocking now</string>
+    <string name="shortform_status_armed">Armed — blocks when a focus session starts</string>
+    <string name="shortform_mode_focus_only">During focus sessions only</string>
+    <string name="shortform_mode_always">Always active</string>
+    <string name="shortform_toast_reels_blocked">Reels blocked by FocusLock</string>
+    <string name="shortform_toast_shorts_blocked">Shorts blocked by FocusLock</string>
 </resources>
