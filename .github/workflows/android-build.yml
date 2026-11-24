@@ -1,0 +1,43 @@
+name: Android Build
+
+on:
+  push:
+    branches: [main, phase-4-dev]
+  pull_request:
+    branches: [main, phase-4-dev]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Gradle 9.x and AGP 9.x need JDK 17+ to run. The project's
+      # JavaVersion.VERSION_11 is only the bytecode target, not the build JDK.
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # gradlew and gradle-wrapper.jar are not committed, so install Gradle
+      # directly at the version pinned in gradle-wrapper.properties.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: 9.3.1
+          cache-provider: basic
+
+      - name: Build debug APK
+        run: gradle assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
