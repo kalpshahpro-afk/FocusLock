@@ -96,3 +96,19 @@ interface AppBlockRuleDao {
     @Query("DELETE FROM app_block_rules WHERE packageName = :packageName")
     suspend fun deleteRule(packageName: String)
 }
+
+@Dao
+interface BlockedWebsiteDao {
+    @Query("SELECT * FROM blocked_websites ORDER BY createdAt ASC")
+    fun observeAll(): Flow<List<BlockedWebsiteEntity>>
+
+    /** Returns -1 when the domain already exists (unique index + IGNORE). */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(website: BlockedWebsiteEntity): Long
+
+    @Query("UPDATE blocked_websites SET alwaysActive = :alwaysActive WHERE id = :id")
+    suspend fun setAlwaysActive(id: Long, alwaysActive: Boolean)
+
+    @Query("DELETE FROM blocked_websites WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}

@@ -5,10 +5,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.blocker.ActiveFocusSessionStore
+import com.example.blocker.BlockedWebsiteRule
 import com.example.blocker.InstalledAppInfo
 import com.example.blocker.PermissionsHelper
 import com.example.blocker.SystemPermissionsStatus
 import com.example.blocker.UsageStatsHelper
+import com.example.blocker.WebsiteDomainUtils
 import com.example.data.repository.FocusRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +38,12 @@ data class BlockerAppItem(
         get() = dailyLimitMinutes > 0 && todayUsageMinutes >= dailyLimitMinutes
 }
 
+data class BlockedWebsiteItem(
+    val id: Long,
+    val domain: String,
+    val alwaysActive: Boolean
+)
+
 data class BlockerUiState(
     val permissionsStatus: SystemPermissionsStatus = SystemPermissionsStatus(),
     val strictModeEnabled: Boolean = false,
@@ -43,6 +51,8 @@ data class BlockerUiState(
     val instagramReelsAlwaysActive: Boolean = false,
     val blockYoutubeShorts: Boolean = false,
     val youtubeShortsAlwaysActive: Boolean = false,
+    val youtubeStudyMode: Boolean = false,
+    val blockedWebsites: List<BlockedWebsiteItem> = emptyList(),
     val isFocusSessionRunning: Boolean = false,
     val searchQuery: String = "",
     val activeFilter: BlockerAppFilter = BlockerAppFilter.ALL,
@@ -71,10 +81,10 @@ class BlockerViewModel(
         repository.appBlockRules,
         repository.userSettings,
         ActiveFocusSessionStore.state,
-        combine(searchQueryState, filterState) { q, f -> q to f }
-    ) { systemTuple, rules, settings, runtime, queryAndFilter ->
+        combine(searchQueryState, filterState, repository.blockedWebsites) { q, f, sites -> Triple(q, f, sites) }
+    ) { systemTuple, rules, settings, runtime, queryFilterAndSites ->
         val (perms, apps, usageMap, isLoading) = systemTuple
-        val (query, filter) = queryAndFilter
+        val (query, filter, sites) = queryFilterAndSites
         val rulesMap = rules.associateBy { it.packageName }
 
         val merged = apps.map { app ->
@@ -111,6 +121,8 @@ class BlockerViewModel(
             instagramReelsAlwaysActive = settings.instagramReelsAlwaysActive,
             blockYoutubeShorts = settings.blockYoutubeShorts,
             youtubeShortsAlwaysActive = settings.youtubeShortsAlwaysActive,
+            youtubeStudyMode = settings.youtubeStudyMode,
+            blockedWebsites = sites.map { BlockedWebsiteItem(it.id, it.domain, it.alwaysActive) },
             isFocusSessionRunning = runtime.isFocusSessionRunning,
             searchQuery = query,
             activeFilter = filter,
@@ -127,6 +139,14 @@ class BlockerViewModel(
 
     init {
         refresh()
+        // Keep the service-facing mirror warm even before the accessibility service reconnects
+        viewModelScope.launch {
+            repository.blockedWebsites.collect { sites ->
+                ActiveFocusSessionStore.setBlockedWebsites(
+                    sites.map { BlockedWebsiteRule(domain = it.domain, alwaysActive = it.alwaysActive) }
+                )
+            }
+        }
     }
 
     fun updateSearchQuery(query: String) {
@@ -181,6 +201,37 @@ class BlockerViewModel(
         viewModelScope.launch {
             repository.updateYoutubeShortsAlwaysActive(alwaysActive)
             ActiveFocusSessionStore.updateShortFormSettings { it.copy(youtubeShortsAlwaysActive = alwaysActive) }
+        }
+    }
+
+    fun setYoutubeStudyMode(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateYoutubeStudyMode(enabled)
+            ActiveFocusSessionStore.updateShortFormSettings { it.copy(youtubeStudyMode = enabled) }
+        }
+    }
+
+    /**
+     * Normalizes and saves a domain (new sites default to "during focus sessions only").
+     * Returns false, saving nothing, when [rawInput] is not a usable domain.
+     */
+    fun addBlockedWebsite(rawInput: String): Boolean {
+        val domain = WebsiteDomainUtils.normalizeDomain(rawInput) ?: return false
+        viewModelScope.launch {
+            repository.addBlockedWebsite(domain = domain, alwaysActive = false)
+        }
+        return true
+    }
+
+    fun setBlockedWebsiteAlwaysActive(item: BlockedWebsiteItem, alwaysActive: Boolean) {
+        viewModelScope.launch {
+            repository.setBlockedWebsiteAlwaysActive(item.id, alwaysActive)
+        }
+    }
+
+    fun removeBlockedWebsite(item: BlockedWebsiteItem) {
+        viewModelScope.launch {
+            repository.removeBlockedWebsite(item.id)
         }
     }
 

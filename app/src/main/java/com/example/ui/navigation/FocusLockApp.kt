@@ -322,6 +322,10 @@ fun FocusLockApp() {
                             onSetInstagramReelsAlwaysActive = blockerViewModel::setInstagramReelsAlwaysActive,
                             onToggleBlockYoutubeShorts = blockerViewModel::setBlockYoutubeShorts,
                             onSetYoutubeShortsAlwaysActive = blockerViewModel::setYoutubeShortsAlwaysActive,
+                            onToggleYoutubeStudyMode = blockerViewModel::setYoutubeStudyMode,
+                            onAddBlockedWebsite = blockerViewModel::addBlockedWebsite,
+                            onSetBlockedWebsiteAlwaysActive = blockerViewModel::setBlockedWebsiteAlwaysActive,
+                            onRemoveBlockedWebsite = blockerViewModel::removeBlockedWebsite,
                             onRefresh = blockerViewModel::refresh
                         )
                     }

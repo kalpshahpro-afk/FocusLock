@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.data.local.AppBlockRuleEntity
+import com.example.data.local.BlockedWebsiteEntity
 import com.example.data.local.FocusDatabase
 import com.example.data.local.FocusSessionEntity
 import com.example.data.local.FocusTimerMode
@@ -32,8 +33,11 @@ class FocusRepository(database: FocusDatabase) {
     private val scheduleDao = database.scheduleBlockDao()
     private val settingsDao = database.userSettingsDao()
     private val appBlockRuleDao = database.appBlockRuleDao()
+    private val blockedWebsiteDao = database.blockedWebsiteDao()
 
     val appBlockRules: Flow<List<AppBlockRuleEntity>> = appBlockRuleDao.observeAllRules()
+
+    val blockedWebsites: Flow<List<BlockedWebsiteEntity>> = blockedWebsiteDao.observeAll()
 
     val subjectTags: Flow<List<SubjectTagEntity>> = tagDao.observeAllTags()
 
@@ -126,6 +130,26 @@ class FocusRepository(database: FocusDatabase) {
     suspend fun updateYoutubeShortsAlwaysActive(alwaysActive: Boolean) {
         val current = settingsDao.getSettings() ?: UserSettingsEntity()
         settingsDao.upsertSettings(current.copy(youtubeShortsAlwaysActive = alwaysActive))
+    }
+
+    suspend fun updateYoutubeStudyMode(enabled: Boolean) {
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(youtubeStudyMode = enabled))
+    }
+
+    /** Returns true if a new row was saved, false if the domain was already in the list. */
+    suspend fun addBlockedWebsite(domain: String, alwaysActive: Boolean = false): Boolean {
+        return blockedWebsiteDao.insert(
+            BlockedWebsiteEntity(domain = domain, alwaysActive = alwaysActive)
+        ) != -1L
+    }
+
+    suspend fun setBlockedWebsiteAlwaysActive(id: Long, alwaysActive: Boolean) {
+        blockedWebsiteDao.setAlwaysActive(id, alwaysActive)
+    }
+
+    suspend fun removeBlockedWebsite(id: Long) {
+        blockedWebsiteDao.deleteById(id)
     }
 
     suspend fun updatePomodoroConfig(focusMin: Int, shortBreakMin: Int, longBreakMin: Int) {

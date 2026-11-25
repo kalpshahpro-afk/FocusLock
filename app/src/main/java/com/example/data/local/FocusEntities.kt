@@ -57,7 +57,8 @@ data class UserSettingsEntity(
     val blockInstagramReels: Boolean = false,
     val instagramReelsAlwaysActive: Boolean = false,
     val blockYoutubeShorts: Boolean = false,
-    val youtubeShortsAlwaysActive: Boolean = false
+    val youtubeShortsAlwaysActive: Boolean = false,
+    val youtubeStudyMode: Boolean = false
 )
 
 @Entity(tableName = "app_block_rules")
@@ -67,6 +68,17 @@ data class AppBlockRuleEntity(
     val blockDuringFocus: Boolean = false,
     val dailyLimitMinutes: Int = 0,
     val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "blocked_websites",
+    indices = [Index(value = ["domain"], unique = true)]
+)
+data class BlockedWebsiteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val domain: String,
+    val alwaysActive: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
 )
 
 enum class FocusTimerMode(val storageKey: String) {

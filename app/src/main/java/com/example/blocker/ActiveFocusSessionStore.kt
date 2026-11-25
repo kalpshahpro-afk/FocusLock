@@ -29,14 +29,27 @@ data class ShortFormBlockSettings(
     val blockInstagramReels: Boolean = false,
     val instagramReelsAlwaysActive: Boolean = false,
     val blockYoutubeShorts: Boolean = false,
-    val youtubeShortsAlwaysActive: Boolean = false
+    val youtubeShortsAlwaysActive: Boolean = false,
+    val youtubeStudyMode: Boolean = false
 ) {
     fun reelsBlockingApplies(isFocusSessionRunning: Boolean): Boolean =
         blockInstagramReels && (instagramReelsAlwaysActive || isFocusSessionRunning)
 
+    /** Study Mode only applies while a focus session is running. */
+    fun studyModeApplies(isFocusSessionRunning: Boolean): Boolean =
+        youtubeStudyMode && isFocusSessionRunning
+
+    /** Study Mode forces Shorts blocking on even when the standalone Shorts toggle is off. */
     fun shortsBlockingApplies(isFocusSessionRunning: Boolean): Boolean =
-        blockYoutubeShorts && (youtubeShortsAlwaysActive || isFocusSessionRunning)
+        studyModeApplies(isFocusSessionRunning) ||
+            (blockYoutubeShorts && (youtubeShortsAlwaysActive || isFocusSessionRunning))
 }
+
+/** A saved blocked website, mirrored from Room so the service never queries the database. */
+data class BlockedWebsiteRule(
+    val domain: String,
+    val alwaysActive: Boolean
+)
 
 /**
  * Process-wide reactive bridge between FocusViewModel, FocusAccessibilityService,
@@ -61,6 +74,13 @@ object ActiveFocusSessionStore {
 
     fun updateShortFormSettings(transform: (ShortFormBlockSettings) -> ShortFormBlockSettings) {
         _shortFormSettings.update(transform)
+    }
+
+    private val _blockedWebsites = MutableStateFlow<List<BlockedWebsiteRule>>(emptyList())
+    val blockedWebsites: StateFlow<List<BlockedWebsiteRule>> = _blockedWebsites.asStateFlow()
+
+    fun setBlockedWebsites(sites: List<BlockedWebsiteRule>) {
+        _blockedWebsites.value = sites
     }
 
     fun updateFocusRuntime(

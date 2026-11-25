@@ -85,6 +85,15 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.School
 
 @Composable
 fun BlockerScreen(
@@ -98,6 +107,10 @@ fun BlockerScreen(
     onSetInstagramReelsAlwaysActive: (Boolean) -> Unit,
     onToggleBlockYoutubeShorts: (Boolean) -> Unit,
     onSetYoutubeShortsAlwaysActive: (Boolean) -> Unit,
+    onToggleYoutubeStudyMode: (Boolean) -> Unit,
+    onAddBlockedWebsite: (String) -> Boolean,
+    onSetBlockedWebsiteAlwaysActive: (BlockedWebsiteItem, Boolean) -> Unit,
+    onRemoveBlockedWebsite: (BlockedWebsiteItem) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -217,6 +230,25 @@ fun BlockerScreen(
                     onToggleBlock = onToggleBlockYoutubeShorts,
                     onSetAlwaysActive = onSetYoutubeShortsAlwaysActive,
                     testTagPrefix = "blocker_shorts"
+                )
+            }
+
+            // YouTube Study Mode
+            item(key = "blocker_youtube_study_mode") {
+                YoutubeStudyModeCard(
+                    enabled = uiState.youtubeStudyMode,
+                    isFocusRunning = uiState.isFocusSessionRunning,
+                    onToggle = onToggleYoutubeStudyMode
+                )
+            }
+
+            // Chrome website blocking
+            item(key = "blocker_blocked_websites") {
+                BlockedWebsitesCard(
+                    websites = uiState.blockedWebsites,
+                    onAddWebsite = onAddBlockedWebsite,
+                    onSetAlwaysActive = onSetBlockedWebsiteAlwaysActive,
+                    onRemove = onRemoveBlockedWebsite
                 )
             }
 
@@ -438,6 +470,345 @@ private fun StrictModeBlockerCard(
                 ),
                 modifier = Modifier.testTag("blocker_strict_mode_switch")
             )
+        }
+    }
+}
+
+private val QuickAddWebsiteDomains = listOf("reddit.com", "x.com", "instagram.com", "youtube.com")
+
+@Composable
+private fun YoutubeStudyModeCard(
+    enabled: Boolean,
+    isFocusRunning: Boolean,
+    onToggle: (Boolean) -> Unit
+) {
+    val activeNow = enabled && isFocusRunning
+    val accent = when {
+        activeNow -> SoftTeal
+        enabled -> ElectricIndigo
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val iconBg = when {
+        activeNow -> SoftTealContainer
+        enabled -> ElectricIndigoContainer
+        else -> SurfaceContainerHigh
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = ElevatedCardSurface),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (enabled) accent.copy(alpha = 0.45f) else SubtleOutline
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("blocker_study_mode_card")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(iconBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.School,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.studymode_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(R.string.studymode_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (enabled) {
+                    Text(
+                        text = if (activeNow) {
+                            stringResource(R.string.studymode_status_active)
+                        } else {
+                            stringResource(R.string.studymode_status_armed)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Switch(
+                checked = enabled,
+                onCheckedChange = onToggle,
+                modifier = Modifier.testTag("blocker_study_mode_switch")
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BlockedWebsitesCard(
+    websites: List<BlockedWebsiteItem>,
+    onAddWebsite: (String) -> Boolean,
+    onSetAlwaysActive: (BlockedWebsiteItem, Boolean) -> Unit,
+    onRemove: (BlockedWebsiteItem) -> Unit
+) {
+    var input by remember { mutableStateOf("") }
+    var showError by remember { mutableStateOf(false) }
+
+    val submit: (String) -> Unit = { raw ->
+        if (onAddWebsite(raw)) {
+            input = ""
+            showError = false
+        } else {
+            showError = true
+        }
+    }
+    val quickAddDomains = QuickAddWebsiteDomains.filter { domain ->
+        websites.none { it.domain == domain }
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = ElevatedCardSurface),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, SubtleOutline),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("blocker_websites_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(if (websites.isEmpty()) SurfaceContainerHigh else ElectricIndigoContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Language,
+                        contentDescription = null,
+                        tint = if (websites.isEmpty()) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            ElectricIndigo
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.websites_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.websites_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top
+            ) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = {
+                        input = it
+                        showError = false
+                    },
+                    singleLine = true,
+                    isError = showError,
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.websites_input_placeholder),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    supportingText = if (showError) {
+                        {
+                            Text(
+                                text = stringResource(R.string.websites_input_error),
+                                color = CoralDanger
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { submit(input) }),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ElectricIndigo,
+                        unfocusedBorderColor = SubtleOutline,
+                        focusedContainerColor = ElevatedCardSurface,
+                        unfocusedContainerColor = ElevatedCardSurface
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("blocker_website_input")
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = { submit(input) },
+                    enabled = input.isNotBlank(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ElectricIndigo,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier
+                        .height(56.dp)
+                        .testTag("blocker_website_add_button")
+                ) {
+                    Text(text = stringResource(R.string.websites_add))
+                }
+            }
+
+            if (quickAddDomains.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.websites_quick_add_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    quickAddDomains.forEach { domain ->
+                        FilterChip(
+                            selected = false,
+                            onClick = { onAddWebsite(domain) },
+                            label = {
+                                Text(
+                                    text = domain,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            },
+                            modifier = Modifier.testTag("blocker_website_quick_$domain")
+                        )
+                    }
+                }
+            }
+
+            if (websites.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.websites_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    websites.forEach { site ->
+                        BlockedWebsiteRow(
+                            item = site,
+                            onSetAlwaysActive = { alwaysActive -> onSetAlwaysActive(site, alwaysActive) },
+                            onRemove = { onRemove(site) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BlockedWebsiteRow(
+    item: BlockedWebsiteItem,
+    onSetAlwaysActive: (Boolean) -> Unit,
+    onRemove: () -> Unit
+) {
+    Surface(
+        color = SurfaceContainerHigh,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("blocker_website_row_${item.domain}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = item.domain,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.testTag("blocker_website_delete_${item.domain}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = stringResource(R.string.websites_delete_cd, item.domain),
+                        tint = CoralDanger
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.padding(end = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ShortFormModeChip(
+                    label = stringResource(R.string.shortform_mode_focus_only),
+                    selected = !item.alwaysActive,
+                    enabled = true,
+                    onClick = { onSetAlwaysActive(false) },
+                    testTag = "blocker_website_mode_focus_${item.domain}"
+                )
+                ShortFormModeChip(
+                    label = stringResource(R.string.shortform_mode_always),
+                    selected = item.alwaysActive,
+                    enabled = true,
+                    onClick = { onSetAlwaysActive(true) },
+                    testTag = "blocker_website_mode_always_${item.domain}"
+                )
+            }
         }
     }
 }

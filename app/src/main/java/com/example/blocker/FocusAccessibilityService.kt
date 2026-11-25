@@ -21,7 +21,8 @@ import java.util.concurrent.ConcurrentHashMap
 enum class BlockReason(val key: String) {
     FOCUS_SESSION("FOCUS_SESSION"),
     STRICT_MODE("STRICT_MODE"),
-    DAILY_LIMIT("DAILY_LIMIT");
+    DAILY_LIMIT("DAILY_LIMIT"),
+    WEBSITE("WEBSITE");
 
     companion object {
         fun fromKey(key: String?): BlockReason =
@@ -35,6 +36,12 @@ enum class BlockReason(val key: String) {
  */
 private class ViewIdMatcher(val fragment: String, val requireSelected: Boolean = false)
 
+/** What one pass over YouTube's accessibility tree found. */
+private class YoutubeScanResult {
+    var shortsVisible = false
+    var homeTabSelected = false
+}
+
 class FocusAccessibilityService : AccessibilityService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -47,7 +54,7 @@ class FocusAccessibilityService : AccessibilityService() {
     @Volatile
     private var lastBlockedTimestampMs: Long = 0L
 
-    // Short-form video detection state (touched only on the main thread)
+    // In-app content scan state (Reels / Shorts / Study Mode / Chrome); main thread only
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastShortFormScanMs: Long = 0L
     private var lastShortFormBlockMs: Long = 0L
@@ -57,7 +64,7 @@ class FocusAccessibilityService : AccessibilityService() {
         trailingScanPackage = null
         if (pkg != null) {
             lastShortFormScanMs = SystemClock.elapsedRealtime()
-            scanAndBlockShortForm(pkg)
+            scanAndBlock(pkg)
         }
     }
 
@@ -82,8 +89,16 @@ class FocusAccessibilityService : AccessibilityService() {
                         blockInstagramReels = settings.blockInstagramReels,
                         instagramReelsAlwaysActive = settings.instagramReelsAlwaysActive,
                         blockYoutubeShorts = settings.blockYoutubeShorts,
-                        youtubeShortsAlwaysActive = settings.youtubeShortsAlwaysActive
+                        youtubeShortsAlwaysActive = settings.youtubeShortsAlwaysActive,
+                        youtubeStudyMode = settings.youtubeStudyMode
                     )
+                )
+            }
+        }
+        serviceScope.launch {
+            app.repository.blockedWebsites.collect { sites ->
+                ActiveFocusSessionStore.setBlockedWebsites(
+                    sites.map { BlockedWebsiteRule(domain = it.domain, alwaysActive = it.alwaysActive) }
                 )
             }
         }
@@ -108,16 +123,16 @@ class FocusAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Content changes only matter for in-app short-form video detection
+        // Content changes only matter for in-app detection (Reels, Shorts, Study Mode, Chrome URL)
         if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-            maybeBlockShortFormVideo(packageName)
+            maybeScanForegroundContent(packageName)
             return
         }
 
-        // Whole-app rules win; only look for Reels/Shorts if no app-level block was applied
+        // Whole-app rules win; only inspect in-app content if no app-level block was applied
         val appBlocked = enforceAppBlockRules(packageName)
         if (!appBlocked) {
-            maybeBlockShortFormVideo(packageName)
+            maybeScanForegroundContent(packageName)
         }
     }
 
@@ -173,15 +188,18 @@ class FocusAccessibilityService : AccessibilityService() {
     }
 
     // ---------------------------------------------------------------------------------------
-    // Short-form video blocking (Instagram Reels / YouTube Shorts)
+    // In-app content blocking: Instagram Reels, YouTube Shorts / Study Mode, Chrome websites
     // ---------------------------------------------------------------------------------------
 
-    private fun isShortFormBlockingApplicable(packageName: String): Boolean {
+    private fun isContentScanApplicable(packageName: String): Boolean {
         val settings = ActiveFocusSessionStore.shortFormSettings.value
         val focusRunning = ActiveFocusSessionStore.current.isFocusSessionRunning
         return when (packageName) {
             INSTAGRAM_PACKAGE -> settings.reelsBlockingApplies(focusRunning)
-            YOUTUBE_PACKAGE -> settings.shortsBlockingApplies(focusRunning)
+            YOUTUBE_PACKAGE ->
+                settings.shortsBlockingApplies(focusRunning) || settings.studyModeApplies(focusRunning)
+            CHROME_PACKAGE ->
+                ActiveFocusSessionStore.blockedWebsites.value.any { it.alwaysActive || focusRunning }
             else -> false
         }
     }
@@ -190,15 +208,20 @@ class FocusAccessibilityService : AccessibilityService() {
      * Throttled entry point: scans at most once every [SHORT_FORM_SCAN_INTERVAL_MS]. If an event
      * arrives inside the window, a single trailing scan is scheduled so the last change is not lost.
      */
-    private fun maybeBlockShortFormVideo(packageName: String) {
-        if (packageName != INSTAGRAM_PACKAGE && packageName != YOUTUBE_PACKAGE) return
-        if (!isShortFormBlockingApplicable(packageName)) return
+    private fun maybeScanForegroundContent(packageName: String) {
+        if (packageName != INSTAGRAM_PACKAGE &&
+            packageName != YOUTUBE_PACKAGE &&
+            packageName != CHROME_PACKAGE
+        ) {
+            return
+        }
+        if (!isContentScanApplicable(packageName)) return
 
         val now = SystemClock.elapsedRealtime()
         val elapsed = now - lastShortFormScanMs
         if (elapsed >= SHORT_FORM_SCAN_INTERVAL_MS) {
             lastShortFormScanMs = now
-            scanAndBlockShortForm(packageName)
+            scanAndBlock(packageName)
         } else {
             val alreadyPending = trailingScanPackage != null
             trailingScanPackage = packageName
@@ -208,25 +231,130 @@ class FocusAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun scanAndBlockShortForm(packageName: String) {
-        if (!isShortFormBlockingApplicable(packageName)) return
-        val matchers = when (packageName) {
-            INSTAGRAM_PACKAGE -> INSTAGRAM_REELS_MATCHERS
-            YOUTUBE_PACKAGE -> YOUTUBE_SHORTS_MATCHERS
-            else -> return
-        }
+    private fun scanAndBlock(packageName: String) {
+        if (!isContentScanApplicable(packageName)) return
         val root = rootInActiveWindow ?: return
         try {
             // Only act when the app we care about is actually the one on screen
             if (root.packageName?.toString() != packageName) return
-            if (containsShortFormView(root, matchers, 0)) {
-                blockShortFormVideo(packageName)
+            when (packageName) {
+                INSTAGRAM_PACKAGE -> scanInstagram(root)
+                YOUTUBE_PACKAGE -> scanYoutube(root)
+                CHROME_PACKAGE -> scanChrome(root)
             }
         } catch (_: RuntimeException) {
             // Stale or recycled nodes during rapid UI changes: skip this scan
         } finally {
             safeRecycle(root)
         }
+    }
+
+    private fun scanInstagram(root: AccessibilityNodeInfo) {
+        if (containsShortFormView(root, INSTAGRAM_REELS_MATCHERS, 0)) {
+            blockWithBack(R.string.shortform_toast_reels_blocked)
+        }
+    }
+
+    private fun scanYoutube(root: AccessibilityNodeInfo) {
+        val settings = ActiveFocusSessionStore.shortFormSettings.value
+        val focusRunning = ActiveFocusSessionStore.current.isFocusSessionRunning
+        val result = YoutubeScanResult()
+        scanYoutubeTree(
+            node = root,
+            checkShorts = settings.shortsBlockingApplies(focusRunning),
+            checkHome = settings.studyModeApplies(focusRunning),
+            depth = 0,
+            inPivotBar = false,
+            out = result
+        )
+        when {
+            result.shortsVisible -> blockWithBack(R.string.shortform_toast_shorts_blocked)
+            result.homeTabSelected -> blockWithBack(R.string.studymode_toast_home_blocked)
+        }
+    }
+
+    /**
+     * One depth-capped DFS that looks for the Shorts player and for a selected, on-screen Home tab
+     * in the bottom pivot bar. Returns true when the scan can stop early (Shorts found).
+     *
+     * Home is detected from the bottom tab being selected, not from a feed recycler view, because
+     * YouTube reuses the same recycler ids on Search results.
+     */
+    private fun scanYoutubeTree(
+        node: AccessibilityNodeInfo,
+        checkShorts: Boolean,
+        checkHome: Boolean,
+        depth: Int,
+        inPivotBar: Boolean,
+        out: YoutubeScanResult
+    ): Boolean {
+        val viewId = node.viewIdResourceName
+        if (viewId != null && checkShorts && YOUTUBE_SHORTS_MATCHERS.any { viewId.contains(it.fragment) }) {
+            out.shortsVisible = true
+            return true
+        }
+        if (checkHome && node.isSelected && node.isVisibleToUser) {
+            val isHomeById = viewId != null && viewId.contains(YOUTUBE_HOME_TAB_ID_FRAGMENT)
+            if (isHomeById || (inPivotBar && isHomeTabDescription(node.contentDescription))) {
+                out.homeTabSelected = true
+            }
+        }
+        if (depth >= SHORT_FORM_MAX_DEPTH) return false
+
+        val childrenInPivotBar =
+            inPivotBar || (viewId != null && viewId.contains(YOUTUBE_PIVOT_BAR_ID_FRAGMENT))
+        val childCount = node.childCount
+        for (i in 0 until childCount) {
+            val child = node.getChild(i) ?: continue
+            try {
+                if (scanYoutubeTree(child, checkShorts, checkHome, depth + 1, childrenInPivotBar, out)) {
+                    return true
+                }
+            } finally {
+                safeRecycle(child)
+            }
+        }
+        return false
+    }
+
+    private fun isHomeTabDescription(description: CharSequence?): Boolean {
+        val text = description?.toString()?.trim() ?: return false
+        return text.equals("Home", ignoreCase = true) ||
+            text.startsWith("Home,", ignoreCase = true) ||
+            text.startsWith("Home ", ignoreCase = true)
+    }
+
+    /**
+     * Chrome: read the address bar and block when its host is (a subdomain of) an active blocked
+     * domain. Skipped while the bar has focus so typing a query does not trigger before navigation.
+     */
+    private fun scanChrome(root: AccessibilityNodeInfo) {
+        val urlBars = root.findAccessibilityNodeInfosByViewId(CHROME_URL_BAR_ID) ?: return
+        try {
+            val urlBar = urlBars.firstOrNull() ?: return
+            if (urlBar.isFocused) return
+
+            val host = WebsiteDomainUtils.normalizeDomain(urlBar.text?.toString().orEmpty()) ?: return
+            val blockedDomain = findActiveBlockedDomain(host) ?: return
+
+            enforceBlock(
+                packageName = CHROME_PACKAGE,
+                appName = blockedDomain,
+                reason = BlockReason.WEBSITE,
+                dailyLimitMinutes = 0
+            )
+        } finally {
+            urlBars.forEach { safeRecycle(it) }
+        }
+    }
+
+    private fun findActiveBlockedDomain(host: String): String? {
+        val focusRunning = ActiveFocusSessionStore.current.isFocusSessionRunning
+        for (site in ActiveFocusSessionStore.blockedWebsites.value) {
+            if (!(site.alwaysActive || focusRunning)) continue
+            if (WebsiteDomainUtils.hostMatchesDomain(host, site.domain)) return site.domain
+        }
+        return null
     }
 
     /** Depth-capped DFS over the accessibility tree; every child node obtained is recycled. */
@@ -257,18 +385,13 @@ class FocusAccessibilityService : AccessibilityService() {
         return false
     }
 
-    private fun blockShortFormVideo(packageName: String) {
+    /** Sends BACK and shows a toast, at most once per [SHORT_FORM_BLOCK_COOLDOWN_MS]. */
+    private fun blockWithBack(messageRes: Int) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastShortFormBlockMs < SHORT_FORM_BLOCK_COOLDOWN_MS) return
         lastShortFormBlockMs = now
 
         performGlobalAction(GLOBAL_ACTION_BACK)
-
-        val messageRes = if (packageName == INSTAGRAM_PACKAGE) {
-            R.string.shortform_toast_reels_blocked
-        } else {
-            R.string.shortform_toast_shorts_blocked
-        }
         Toast.makeText(applicationContext, getString(messageRes), Toast.LENGTH_SHORT).show()
     }
 
@@ -330,6 +453,10 @@ class FocusAccessibilityService : AccessibilityService() {
 
         private const val INSTAGRAM_PACKAGE = "com.instagram.android"
         private const val YOUTUBE_PACKAGE = "com.google.android.youtube"
+        private const val CHROME_PACKAGE = "com.android.chrome"
+        private const val CHROME_URL_BAR_ID = "com.android.chrome:id/url_bar"
+        private const val YOUTUBE_PIVOT_BAR_ID_FRAGMENT = "pivot_bar"
+        private const val YOUTUBE_HOME_TAB_ID_FRAGMENT = "tab_home"
         private const val SHORT_FORM_SCAN_INTERVAL_MS = 400L
         private const val SHORT_FORM_BLOCK_COOLDOWN_MS = 1200L
         private const val SHORT_FORM_MAX_DEPTH = 12

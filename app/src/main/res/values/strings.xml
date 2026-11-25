@@ -230,4 +230,22 @@
     <string name="shortform_mode_always">Always active</string>
     <string name="shortform_toast_reels_blocked">Reels blocked by FocusLock</string>
     <string name="shortform_toast_shorts_blocked">Shorts blocked by FocusLock</string>
+
+    <!-- YouTube Study Mode -->
+    <string name="studymode_title">YouTube Study Mode</string>
+    <string name="studymode_subtitle">During active Focus sessions, YouTube blocks Shorts and the Home feed while still allowing Search and Watch videos.</string>
+    <string name="studymode_status_active">Active — Shorts and Home feed blocked</string>
+    <string name="studymode_status_armed">Armed — starts with your next focus session</string>
+    <string name="studymode_toast_home_blocked">YouTube Home feed blocked in Study Mode</string>
+
+    <!-- Blocked Websites (Chrome) -->
+    <string name="websites_title">Blocked Websites</string>
+    <string name="websites_subtitle">Chrome sends you home with a block screen when one of these sites is open.</string>
+    <string name="websites_input_placeholder">reddit.com or paste a link</string>
+    <string name="websites_add">Add</string>
+    <string name="websites_input_error">Enter a valid domain, like reddit.com</string>
+    <string name="websites_quick_add_label">Quick add</string>
+    <string name="websites_empty">No websites blocked yet</string>
+    <string name="websites_delete_cd">Remove %1$s</string>
+    <string name="overlay_reason_website">Website Blocked by FocusLock</string>
 </resources>
