@@ -33,17 +33,17 @@ jobs:
           cache-provider: basic
 
       # debug.keystore is gitignored, but app/build.gradle.kts points the
-      # "debugConfig" signing config at ${rootDir}/debug.keystore. Values below
-      # must match that config (alias androiddebugkey, passwords android).
-      - name: Generate debug.keystore
-        run: >-
-          keytool -genkeypair -v
-          -keystore debug.keystore
-          -storepass android
-          -alias androiddebugkey
-          -keypass android
-          -keyalg RSA -keysize 2048 -validity 10000
-          -dname "CN=Android Debug,O=Android,C=US"
+      # "debugConfig" signing config at ${rootDir}/debug.keystore. Restore the
+      # permanent keystore from a base64 secret so every build is signed with the
+      # same key. The keytool -list line fails the job right here if the secret is
+      # missing, empty or malformed, or if the alias/password do not match what
+      # the debugConfig signing config expects (alias androiddebugkey, password android).
+      - name: Restore signing keystore
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > debug.keystore
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey
 
       # google-services.json is not committed. The google-services plugin needs
       # it to generate R.string.default_web_client_id and the Firebase app
