@@ -153,6 +153,19 @@ object PermissionsHelper {
         launchWithFallback(context, primary, fallback)
     }
 
+    /**
+     * Opens this app's system "App info" page. On Android 13+ sideloaded builds, the
+     * overflow menu (⋮) there offers "Allow restricted settings", which unlocks
+     * Accessibility / Usage Access toggles that are otherwise greyed out.
+     */
+    fun openAppDetailsSettings(context: Context) {
+        try {
+            context.startActivity(appDetailsIntent(context))
+        } catch (_: Throwable) {
+            // Best-effort deep link
+        }
+    }
+
     private fun appDetailsIntent(context: Context): Intent {
         return Intent(
             Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

@@ -1,8 +1,96 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/ic_focuslock_fg_1795351895477"
-        android:gravity="center" />
-</layer-list>
+<!--
+  FocusLock adaptive icon foreground.
+  108dp canvas; all artwork stays inside the 18dp safe zone (18..90).
+  Glowing indigo-to-teal focus ring around a padlock core.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft inner halo -->
+    <path
+        android:fillColor="#6366F1"
+        android:fillAlpha="0.12"
+        android:pathData="M54,27.5A26.5,26.5 0 1 1 54,80.5A26.5,26.5 0 1 1 54,27.5Z" />
+
+    <!-- Ring glow (outer, then inner) -->
+    <path
+        android:pathData="M64.6,24.87A31,31 0 1 1 43.4,24.87"
+        android:strokeWidth="9"
+        android:strokeAlpha="0.16"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="24"
+                android:startY="24"
+                android:endX="84"
+                android:endY="84">
+                <item android:offset="0.0" android:color="#6366F1" />
+                <item android:offset="1.0" android:color="#2DD4BF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M64.6,24.87A31,31 0 1 1 43.4,24.87"
+        android:strokeWidth="6.5"
+        android:strokeAlpha="0.28"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="24"
+                android:startY="24"
+                android:endX="84"
+                android:endY="84">
+                <item android:offset="0.0" android:color="#6366F1" />
+                <item android:offset="1.0" android:color="#2DD4BF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Focus ring -->
+    <path
+        android:pathData="M64.6,24.87A31,31 0 1 1 43.4,24.87"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="24"
+                android:startY="24"
+                android:endX="84"
+                android:endY="84">
+                <item android:offset="0.0" android:color="#6366F1" />
+                <item android:offset="1.0" android:color="#2DD4BF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Timer pip in the ring gap -->
+    <path
+        android:fillColor="#2DD4BF"
+        android:fillAlpha="0.28"
+        android:pathData="M54,18.5A4.5,4.5 0 1 1 54,27.5A4.5,4.5 0 1 1 54,18.5Z" />
+    <path
+        android:fillColor="#2DD4BF"
+        android:pathData="M54,20.6A2.4,2.4 0 1 1 54,25.4A2.4,2.4 0 1 1 54,20.6Z" />
+
+    <!-- Padlock shackle -->
+    <path
+        android:pathData="M47.5,53V47A6.5,6.5 0 0 1 60.5,47V53"
+        android:strokeColor="#2DD4BF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Padlock body with keyhole cut-out (even-odd keeps it transparent) -->
+    <path
+        android:fillColor="#6366F1"
+        android:fillType="evenOdd"
+        android:pathData="M47,53H61A4,4 0 0 1 65,57V67A4,4 0 0 1 61,71H47A4,4 0 0 1 43,67V57A4,4 0 0 1 47,53ZM54,56.9A2.6,2.6 0 0 1 56.1,61.03L56.8,66.2H51.2L51.9,61.03A2.6,2.6 0 0 1 54,56.9Z" />
+</vector>

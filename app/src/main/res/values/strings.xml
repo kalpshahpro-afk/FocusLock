@@ -171,6 +171,10 @@
     <string name="permission_battery_title">Ignore Battery Optimizations</string>
     <string name="permission_battery_desc">Keeps timers and blocker shields reliable in background</string>
     <string name="cd_refresh_permissions">Refresh permissions status</string>
+    <string name="restricted_settings_title">Toggle greyed out or blocked?</string>
+    <string name="restricted_settings_step1">1. Tap Accessibility or Usage Access once so Android registers the request.</string>
+    <string name="restricted_settings_step2">2. Tap “Open App Info” → tap ⋮ (top right) → “Allow restricted settings”.</string>
+    <string name="restricted_settings_button">Open App Info (Unlock Restricted Settings)</string>
 
     <!-- Insights Tab -->
     <string name="insights_title">Insights</string>
