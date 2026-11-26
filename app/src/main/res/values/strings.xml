@@ -248,4 +248,10 @@
     <string name="websites_empty">No websites blocked yet</string>
     <string name="websites_delete_cd">Remove %1$s</string>
     <string name="overlay_reason_website">Website Blocked by FocusLock</string>
+
+    <!-- Onboarding replay and session celebration -->
+    <string name="cd_replay_intro">Replay intro</string>
+    <string name="celebration_title">Session complete!</string>
+    <string name="celebration_body">You focused for %1$d min on %2$s.</string>
+    <string name="celebration_dismiss">Keep going</string>
 </resources>

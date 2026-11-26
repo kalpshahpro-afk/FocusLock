@@ -58,6 +58,33 @@ import com.example.R
 import com.example.ui.theme.TabularStatTextStyle
 import com.example.ui.theme.TagColorOptions
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
+import com.example.ui.components.ConfettiBurst
+import com.example.ui.components.pressScale
+import com.example.ui.theme.ElectricIndigo
+import com.example.ui.theme.SoftTeal
+import com.example.ui.theme.WarmAmber
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -575,4 +602,160 @@ fun GiveUpConfirmationDialog(
             }
         }
     )
+}
+
+/**
+ * Full-screen celebration shown after a focus session finishes: confetti canvas, a springy
+ * trophy card, and an animated daily-goal progress bar. Tap anywhere or "Keep going" to dismiss.
+ */
+@Composable
+fun SessionCompleteCelebration(
+    celebration: SessionCelebration,
+    todayMinutes: Int,
+    dailyGoalMinutes: Int,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = LocalHapticFeedback.current
+    var entered by remember(celebration.id) { mutableStateOf(false) }
+    LaunchedEffect(celebration.id) {
+        entered = true
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+
+    val cardScale by animateFloatAsState(
+        targetValue = if (entered) 1f else 0.6f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "celebration_card_scale"
+    )
+    val scrimAlpha by animateFloatAsState(
+        targetValue = if (entered) 0.66f else 0f,
+        animationSpec = tween(300),
+        label = "celebration_scrim"
+    )
+    val goalProgress by animateFloatAsState(
+        targetValue = (todayMinutes.toFloat() / dailyGoalMinutes.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f),
+        animationSpec = tween(900, delayMillis = 350, easing = FastOutSlowInEasing),
+        label = "celebration_goal_progress"
+    )
+    val badgeTransition = rememberInfiniteTransition(label = "celebration_badge")
+    val badgeGlow by badgeTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.55f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "celebration_badge_glow"
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = scrimAlpha))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+            .testTag("session_celebration"),
+        contentAlignment = Alignment.Center
+    ) {
+        ConfettiBurst(trigger = celebration.id, modifier = Modifier.fillMaxSize())
+
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, ElectricIndigo.copy(alpha = 0.6f)),
+            modifier = Modifier
+                .padding(horizontal = 28.dp)
+                .widthIn(max = 380.dp)
+                .graphicsLayer {
+                    scaleX = cardScale
+                    scaleY = cardScale
+                    alpha = ((cardScale - 0.6f) / 0.4f).coerceIn(0f, 1f)
+                }
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(88.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    WarmAmber.copy(alpha = badgeGlow + 0.2f),
+                                    ElectricIndigo.copy(alpha = 0.35f)
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EmojiEvents,
+                        contentDescription = null,
+                        tint = WarmAmber,
+                        modifier = Modifier.size(46.dp)
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.celebration_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(R.string.celebration_body, celebration.minutes, celebration.tagName),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(goalProgress)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(50))
+                                .background(Brush.horizontalGradient(listOf(ElectricIndigo, SoftTeal)))
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.stat_goal_progress, todayMinutes, dailyGoalMinutes),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Button(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ElectricIndigo,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .pressScale()
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("celebration_dismiss_button")
+                ) {
+                    Text(text = stringResource(R.string.celebration_dismiss))
+                }
+            }
+        }
+    }
 }

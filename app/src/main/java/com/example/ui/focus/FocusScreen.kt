@@ -85,6 +85,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.material.icons.rounded.Replay
+import com.example.ui.components.pressScale
 
 @Composable
 fun FocusScreen(
@@ -107,6 +109,9 @@ fun FocusScreen(
     onVolumeChange: (Float) -> Unit,
     onMuteAllSounds: () -> Unit,
     onOpenSchedulePlanner: () -> Unit,
+    celebration: SessionCelebration?,
+    onDismissCelebration: () -> Unit,
+    onReplayIntro: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showAmbientSheet by remember { mutableStateOf(false) }
@@ -142,7 +147,8 @@ fun FocusScreen(
             FocusTopBar(
                 isSoundPlaying = uiState.ambientState.isAnyActive,
                 onOpenSounds = { showAmbientSheet = true },
-                onOpenSchedule = onOpenSchedulePlanner
+                onOpenSchedule = onOpenSchedulePlanner,
+                onReplayIntro = onReplayIntro
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -239,6 +245,15 @@ fun FocusScreen(
 
             TodaySessionsCard(sessions = uiState.stats.todaySessions)
         }
+
+        if (celebration != null) {
+            SessionCompleteCelebration(
+                celebration = celebration,
+                todayMinutes = uiState.stats.todayFocusMinutes,
+                dailyGoalMinutes = uiState.settings.dailyGoalMinutes,
+                onDismiss = onDismissCelebration
+            )
+        }
     }
 
     if (showAmbientSheet) {
@@ -304,7 +319,8 @@ fun FocusScreen(
 private fun FocusTopBar(
     isSoundPlaying: Boolean,
     onOpenSounds: () -> Unit,
-    onOpenSchedule: () -> Unit
+    onOpenSchedule: () -> Unit,
+    onReplayIntro: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -367,6 +383,24 @@ private fun FocusTopBar(
                                 .background(SoftTeal)
                         )
                     }
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                IconButton(
+                    onClick = onReplayIntro,
+                    modifier = Modifier.testTag("replay_intro_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Replay,
+                        contentDescription = stringResource(R.string.cd_replay_intro),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
 
@@ -578,7 +612,9 @@ private fun SubjectTagsSection(
                     borderColor = MaterialTheme.colorScheme.outlineVariant,
                     selectedBorderColor = ElectricIndigo.copy(alpha = 0.8f)
                 ),
-                modifier = Modifier.testTag("tag_chip_${tag.name.lowercase(Locale.US)}")
+                modifier = Modifier
+                    .pressScale()
+                    .testTag("tag_chip_${tag.name.lowercase(Locale.US)}")
             )
         }
 
@@ -610,7 +646,9 @@ private fun SubjectTagsSection(
                     selected = false,
                     borderColor = SoftTeal.copy(alpha = 0.35f)
                 ),
-                modifier = Modifier.testTag("add_tag_chip")
+                modifier = Modifier
+                    .pressScale()
+                    .testTag("add_tag_chip")
             )
         }
     }
@@ -648,6 +686,7 @@ private fun TimerModeSegmentedBar(
                     color = if (isSelected) ElectricIndigo else Color.Transparent,
                     modifier = Modifier
                         .weight(1f)
+                        .pressScale(enabled = enabled)
                         .height(42.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable(enabled = enabled) { onSelectMode(mode) }
@@ -706,6 +745,7 @@ private fun PomodoroPhaseQuickBar(
                 ),
                 modifier = Modifier
                     .weight(1f)
+                    .pressScale()
                     .height(44.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onSelectPhase(phase) }
@@ -846,6 +886,7 @@ private fun TimerControlButtons(
                         contentColor = if (uiState.isBreakPhase) Color(0xFF06201E) else Color.White
                     ),
                     modifier = Modifier
+                        .pressScale()
                         .fillMaxWidth()
                         .height(56.dp)
                         .testTag("timer_start_button")
@@ -881,6 +922,7 @@ private fun TimerControlButtons(
                         contentColor = Color.White
                     ),
                     modifier = Modifier
+                        .pressScale()
                         .fillMaxWidth()
                         .height(54.dp)
                         .testTag(if (isRunning) "timer_pause_button" else "timer_resume_button")
@@ -911,6 +953,7 @@ private fun TimerControlButtons(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier
                             .weight(1f)
+                            .pressScale()
                             .height(50.dp)
                             .testTag("timer_reset_button")
                     ) {
@@ -939,6 +982,7 @@ private fun TimerControlButtons(
                         ),
                         modifier = Modifier
                             .weight(1f)
+                            .pressScale()
                             .height(50.dp)
                             .testTag("timer_give_up_button")
                     ) {

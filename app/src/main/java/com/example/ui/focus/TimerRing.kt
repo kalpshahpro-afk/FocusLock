@@ -53,6 +53,9 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 
 @Composable
 fun AnimatedTimerRing(
@@ -72,23 +75,12 @@ fun AnimatedTimerRing(
         label = "timer_ring_progress"
     )
 
-    val infiniteTransition = rememberInfiniteTransition(label = "ring_pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.14f,
-        targetValue = 0.30f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "ring_glow_alpha"
-    )
-
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val tickColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
     val surfaceCenterColor = MaterialTheme.colorScheme.surfaceContainer
     val primaryAccent = if (isBreak) SoftTeal else ElectricIndigo
     val secondaryAccent = if (isBreak) SoftTealBright else SoftTeal
-    val glowAlpha = if (runState == TimerRunState.RUNNING) pulseAlpha else 0.10f
+    val glowAlpha = 0.10f
 
     Box(
         modifier = modifier
@@ -98,6 +90,20 @@ fun AnimatedTimerRing(
             .testTag("timer_ring_container"),
         contentAlignment = Alignment.Center
     ) {
+        // Breathing halo that only exists (and only animates) while the timer is running
+        AnimatedVisibility(
+            visible = runState == TimerRunState.RUNNING,
+            enter = fadeIn(tween(600)),
+            exit = fadeOut(tween(400)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            RunningPulseGlow(
+                primary = primaryAccent,
+                secondary = secondaryAccent,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
         Canvas(modifier = Modifier.fillMaxSize()) {
             val diameter = size.minDimension
             val center = Offset(size.width / 2f, size.height / 2f)
@@ -297,5 +303,54 @@ fun formatTimerSeconds(totalSeconds: Int): String {
         String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
     } else {
         String.format(Locale.US, "%02d:%02d", minutes, seconds)
+    }
+}
+
+/**
+ * Soft pulsing radial glow behind the ring. Lives in its own composable so its infinite
+ * transition is only running while the timer is.
+ */
+@Composable
+private fun RunningPulseGlow(
+    primary: Color,
+    secondary: Color,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "running_glow")
+    val pulse by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "running_glow_pulse"
+    )
+
+    Canvas(modifier = modifier) {
+        val diameter = size.minDimension
+        val glowCenter = Offset(size.width / 2f, size.height / 2f)
+        val haloRadius = diameter * (0.50f + 0.07f * pulse)
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    primary.copy(alpha = 0.10f + 0.22f * pulse),
+                    secondary.copy(alpha = 0.05f + 0.10f * pulse),
+                    Color.Transparent
+                ),
+                center = glowCenter,
+                radius = haloRadius
+            ),
+            radius = haloRadius,
+            center = glowCenter
+        )
+        // A faint ring echo that expands and fades with each breath
+        drawCircle(
+            color = secondary.copy(alpha = 0.20f * (1f - pulse)),
+            radius = diameter * (0.40f + 0.10f * pulse),
+            center = glowCenter,
+            style = Stroke(width = diameter * 0.012f)
+        )
     }
 }

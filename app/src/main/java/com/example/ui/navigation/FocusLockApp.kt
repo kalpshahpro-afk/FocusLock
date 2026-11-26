@@ -68,6 +68,16 @@ import com.example.ui.theme.SoftTeal
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.example.ui.onboarding.OnboardingPreferences
+import com.example.ui.onboarding.OnboardingScreen
 
 object FocusLockRoutes {
     const val FOCUS = "focus"
@@ -145,6 +155,12 @@ fun FocusLockApp() {
     val scheduleUiState by scheduleViewModel.uiState.collectAsStateWithLifecycle()
     val blockerUiState by blockerViewModel.uiState.collectAsStateWithLifecycle()
     val insightsUiState by insightsViewModel.uiState.collectAsStateWithLifecycle()
+    val celebration by focusViewModel.celebration.collectAsStateWithLifecycle()
+
+    // First launch runs the intro automatically; the Focus top bar can replay it any time
+    val onboardingPrefs = remember(context) { OnboardingPreferences(context) }
+    var showOnboarding by rememberSaveable { mutableStateOf(!onboardingPrefs.hasCompletedOnboarding) }
+    var onboardingIsReplay by rememberSaveable { mutableStateOf(false) }
 
     // Silent auto-sign-in attempt on launch for returning Google accounts
     LaunchedEffect(Unit) {
@@ -306,6 +322,12 @@ fun FocusLockApp() {
                             onMuteAllSounds = focusViewModel::muteAllSounds,
                             onOpenSchedulePlanner = {
                                 navController.navigate(FocusLockRoutes.SCHEDULE_PLANNER)
+                            },
+                            celebration = celebration,
+                            onDismissCelebration = focusViewModel::dismissCelebration,
+                            onReplayIntro = {
+                                onboardingIsReplay = true
+                                showOnboarding = true
                             }
                         )
                     }
@@ -361,6 +383,24 @@ fun FocusLockApp() {
                     }
                 }
             }
+        }
+
+        // Onboarding sits above everything, navigation bar included
+        AnimatedVisibility(
+            visible = showOnboarding,
+            enter = fadeIn(tween(250)),
+            exit = fadeOut(tween(300)) + slideOutVertically(tween(300)) { it / 8 },
+            modifier = Modifier.fillMaxSize()
+        ) {
+            OnboardingScreen(
+                isReplay = onboardingIsReplay,
+                initialDailyGoalMinutes = focusUiState.settings.dailyGoalMinutes,
+                onSaveDailyGoal = focusViewModel::updateDailyGoal,
+                onFinish = {
+                    onboardingPrefs.hasCompletedOnboarding = true
+                    showOnboarding = false
+                }
+            )
         }
     }
 }
