@@ -272,4 +272,32 @@
     <string name="mindful_go_back_to_focus">Go Back to Focus</string>
     <string name="mindful_continue_5_min">Continue for 5 mins</string>
     <string name="mindful_continue_hint">Continue unlocks in %1$ds</string>
+
+    <!-- Whitelist (Allow-Only) Mode -->
+    <string name="whitelist_title">Whitelist (Allow-Only) Mode</string>
+    <string name="whitelist_subtitle">While you focus, every app is blocked except the study apps you allow, like Calculator, Notes or a PDF reader. Calls and your keyboard always work.</string>
+    <string name="whitelist_status_active">Active — only allowed apps can open</string>
+    <string name="whitelist_status_armed">Armed — starts with your next focus session</string>
+    <string name="whitelist_allowed_count">Allowed apps: %1$d / %2$d</string>
+    <string name="whitelist_empty_warning">No apps allowed yet — every app will be blocked while you focus.</string>
+    <string name="whitelist_add_app">Add app</string>
+    <string name="whitelist_remove_cd">Remove %1$s from allowed apps</string>
+    <string name="whitelist_picker_title">Choose allowed apps</string>
+    <string name="whitelist_picker_subtitle">Pick up to %1$d study apps. Everything else is blocked during focus sessions.</string>
+    <string name="whitelist_picker_search">Search apps…</string>
+    <string name="whitelist_picker_selected">%1$d / %2$d selected</string>
+    <string name="whitelist_picker_limit_reached">Limit reached — untick an app to pick another</string>
+    <string name="overlay_reason_whitelist">Not on Your Allow List</string>
+
+    <!-- Wind-Down Schedule -->
+    <string name="winddown_title">Wind-Down Schedule</string>
+    <string name="winddown_subtitle">Bedtime auto-lock: apps set to Block During Focus and Reels/Shorts stay blocked in this window, even with no timer running.</string>
+    <string name="winddown_status_active">Active now — bedtime lock is on</string>
+    <string name="winddown_status_armed">Armed — locks at %1$s</string>
+    <string name="winddown_start_label">Starts</string>
+    <string name="winddown_end_label">Ends</string>
+    <string name="winddown_same_time_warning">Start and end are the same time, so Wind-Down will never turn on.</string>
+    <string name="winddown_picker_start_title">Wind-Down starts at</string>
+    <string name="winddown_picker_end_title">Wind-Down ends at</string>
+    <string name="overlay_reason_winddown">Blocked During Wind-Down</string>
 </resources>

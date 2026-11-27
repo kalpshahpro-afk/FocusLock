@@ -255,6 +255,8 @@ private fun BlockingOverlayScreen(
         BlockReason.FOCUS_SESSION -> ElectricIndigo
         BlockReason.WEBSITE -> ElectricIndigo
         BlockReason.MINDFUL_PAUSE -> SoftTeal
+        BlockReason.WHITELIST -> ElectricIndigo
+        BlockReason.WIND_DOWN -> WarmAmber
     }
     val badgeBg = when (blockReason) {
         BlockReason.STRICT_MODE -> CoralDangerContainer
@@ -262,6 +264,8 @@ private fun BlockingOverlayScreen(
         BlockReason.FOCUS_SESSION -> ElectricIndigoContainer
         BlockReason.WEBSITE -> ElectricIndigoContainer
         BlockReason.MINDFUL_PAUSE -> SoftTealContainer
+        BlockReason.WHITELIST -> ElectricIndigoContainer
+        BlockReason.WIND_DOWN -> WarmAmberContainer
     }
     val reasonText = when (blockReason) {
         BlockReason.STRICT_MODE -> stringResource(R.string.overlay_reason_strict)
@@ -269,6 +273,8 @@ private fun BlockingOverlayScreen(
         BlockReason.FOCUS_SESSION -> stringResource(R.string.overlay_reason_focus)
         BlockReason.WEBSITE -> stringResource(R.string.overlay_reason_website)
         BlockReason.MINDFUL_PAUSE -> stringResource(R.string.overlay_reason_mindful_pause)
+        BlockReason.WHITELIST -> stringResource(R.string.overlay_reason_whitelist)
+        BlockReason.WIND_DOWN -> stringResource(R.string.overlay_reason_winddown)
     }
 
     Box(

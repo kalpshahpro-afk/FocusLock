@@ -113,6 +113,10 @@ object ActiveFocusSessionStore {
         _focusModeSettings.value = settings
     }
 
+    fun updateFocusModeSettings(transform: (FocusModeSettings) -> FocusModeSettings) {
+        _focusModeSettings.update(transform)
+    }
+
     /** Packages with "Mindful Pause" enabled, mirrored from app_block_rules. */
     private val _mindfulPausePackages = MutableStateFlow<Set<String>>(emptySet())
     val mindfulPausePackages: StateFlow<Set<String>> = _mindfulPausePackages.asStateFlow()

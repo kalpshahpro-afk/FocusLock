@@ -95,6 +95,21 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.LaunchedEffect
+import com.example.blocker.InstalledAppInfo
+import com.example.blocker.currentMinuteOfDay
+import com.example.blocker.isMinuteInWindDownWindow
+import kotlinx.coroutines.delay
+import java.util.Locale
 
 @Composable
 fun BlockerScreen(
@@ -105,6 +120,11 @@ fun BlockerScreen(
     onSetDailyLimit: (BlockerAppItem, Int) -> Unit,
     onToggleMindfulPause: (BlockerAppItem, Boolean) -> Unit,
     onToggleStrictMode: (Boolean) -> Unit,
+    onToggleWhitelistMode: (Boolean) -> Unit,
+    onSetWhitelistedPackages: (List<String>) -> Unit,
+    onToggleWindDown: (Boolean) -> Unit,
+    onSetWindDownStartMinutes: (Int) -> Unit,
+    onSetWindDownEndMinutes: (Int) -> Unit,
     onToggleBlockInstagramReels: (Boolean) -> Unit,
     onSetInstagramReelsAlwaysActive: (Boolean) -> Unit,
     onToggleBlockYoutubeShorts: (Boolean) -> Unit,
@@ -118,6 +138,8 @@ fun BlockerScreen(
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var editingLimitApp by remember { mutableStateOf<BlockerAppItem?>(null) }
+    var showWhitelistPicker by remember { mutableStateOf(false) }
+    var editingWindDownField by remember { mutableStateOf<WindDownTimeField?>(null) }
 
     // Auto-refresh permission statuses and installed app list whenever user returns from Settings
     DisposableEffect(lifecycleOwner) {
@@ -188,6 +210,33 @@ fun BlockerScreen(
                     strictModeEnabled = uiState.strictModeEnabled,
                     isFocusRunning = uiState.isFocusSessionRunning,
                     onToggleStrictMode = onToggleStrictMode
+                )
+            }
+
+            // Whitelist (Allow-Only) Mode
+            item(key = "blocker_whitelist_mode_card") {
+                WhitelistModeCard(
+                    enabled = uiState.whitelistModeEnabled,
+                    isFocusRunning = uiState.isFocusSessionRunning,
+                    allowedApps = uiState.whitelistedApps,
+                    maxApps = uiState.maxWhitelistedApps,
+                    onToggle = onToggleWhitelistMode,
+                    onAddApp = { showWhitelistPicker = true },
+                    onRemoveApp = { packageName ->
+                        onSetWhitelistedPackages(uiState.whitelistedPackages - packageName)
+                    }
+                )
+            }
+
+            // Bedtime Wind-Down schedule
+            item(key = "blocker_wind_down_card") {
+                WindDownCard(
+                    enabled = uiState.windDownEnabled,
+                    startMinutes = uiState.windDownStartMinutes,
+                    endMinutes = uiState.windDownEndMinutes,
+                    onToggle = onToggleWindDown,
+                    onClickStart = { editingWindDownField = WindDownTimeField.START },
+                    onClickEnd = { editingWindDownField = WindDownTimeField.END }
                 )
             }
 
@@ -390,6 +439,35 @@ fun BlockerScreen(
             onConfirm = { chosenMinutes ->
                 onSetDailyLimit(targetApp, chosenMinutes)
                 editingLimitApp = null
+            }
+        )
+    }
+
+    if (showWhitelistPicker) {
+        WhitelistPickerDialog(
+            apps = uiState.allApps,
+            initiallySelected = uiState.whitelistedPackages,
+            maxSelected = uiState.maxWhitelistedApps,
+            onDismiss = { showWhitelistPicker = false },
+            onConfirm = { chosenPackages ->
+                onSetWhitelistedPackages(chosenPackages)
+                showWhitelistPicker = false
+            }
+        )
+    }
+
+    val timeField = editingWindDownField
+    if (timeField != null) {
+        val isStart = timeField == WindDownTimeField.START
+        WindDownTimePickerDialog(
+            title = stringResource(
+                if (isStart) R.string.winddown_picker_start_title else R.string.winddown_picker_end_title
+            ),
+            initialMinutes = if (isStart) uiState.windDownStartMinutes else uiState.windDownEndMinutes,
+            onDismiss = { editingWindDownField = null },
+            onConfirm = { minutes ->
+                if (isStart) onSetWindDownStartMinutes(minutes) else onSetWindDownEndMinutes(minutes)
+                editingWindDownField = null
             }
         )
     }
@@ -1183,6 +1261,590 @@ private fun BlockerAppRuleRow(
             }
         }
     }
+}
+
+private enum class WindDownTimeField { START, END }
+
+private fun formatMinuteOfDay(minuteOfDay: Int): String {
+    val safe = minuteOfDay.coerceIn(0, 1439)
+    val hour24 = safe / 60
+    val minute = safe % 60
+    val period = if (hour24 >= 12) "PM" else "AM"
+    val hour12 = if (hour24 % 12 == 0) 12 else hour24 % 12
+    return String.format(Locale.US, "%d:%02d %s", hour12, minute, period)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WhitelistModeCard(
+    enabled: Boolean,
+    isFocusRunning: Boolean,
+    allowedApps: List<InstalledAppInfo>,
+    maxApps: Int,
+    onToggle: (Boolean) -> Unit,
+    onAddApp: () -> Unit,
+    onRemoveApp: (String) -> Unit
+) {
+    val activeNow = enabled && isFocusRunning
+    val accent = when {
+        activeNow -> SoftTeal
+        enabled -> ElectricIndigo
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val iconBg = when {
+        activeNow -> SoftTealContainer
+        enabled -> ElectricIndigoContainer
+        else -> SurfaceContainerHigh
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = ElevatedCardSurface),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (enabled) accent.copy(alpha = 0.45f) else SubtleOutline
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("blocker_whitelist_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(iconBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.whitelist_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.whitelist_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (enabled) {
+                        Text(
+                            text = if (activeNow) {
+                                stringResource(R.string.whitelist_status_active)
+                            } else {
+                                stringResource(R.string.whitelist_status_armed)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = onToggle,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                        checkedTrackColor = if (activeNow) SoftTeal else ElectricIndigo
+                    ),
+                    modifier = Modifier.testTag("blocker_whitelist_switch")
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.whitelist_allowed_count, allowedApps.size, maxApps),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                allowedApps.forEach { app ->
+                    Surface(
+                        color = SurfaceContainerHigh,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, SubtleOutline),
+                        modifier = Modifier.testTag("blocker_whitelist_chip_${app.packageName}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = app.appName,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 150.dp)
+                            )
+                            IconButton(
+                                onClick = { onRemoveApp(app.packageName) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.whitelist_remove_cd, app.appName),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (allowedApps.size < maxApps) {
+                    Surface(
+                        color = SoftTealContainer,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, SoftTeal.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(onClick = onAddApp)
+                            .testTag("blocker_whitelist_add_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = SoftTeal,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.whitelist_add_app),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SoftTeal
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (enabled && allowedApps.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.whitelist_empty_warning),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = WarmAmber
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WhitelistPickerDialog(
+    apps: List<InstalledAppInfo>,
+    initiallySelected: List<String>,
+    maxSelected: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (List<String>) -> Unit
+) {
+    var selected by remember { mutableStateOf(initiallySelected) }
+    var query by remember { mutableStateOf("") }
+    val trimmedQuery = query.trim()
+    val visibleApps = remember(apps, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) {
+            apps
+        } else {
+            apps.filter {
+                it.appName.contains(trimmedQuery, ignoreCase = true) ||
+                    it.packageName.contains(trimmedQuery, ignoreCase = true)
+            }
+        }
+    }
+    val limitReached = selected.size >= maxSelected
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ElevatedCardSurface,
+        title = {
+            Text(
+                text = stringResource(R.string.whitelist_picker_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.whitelist_picker_subtitle, maxSelected),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.whitelist_picker_search),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = SoftTeal,
+                        unfocusedBorderColor = SubtleOutline,
+                        focusedContainerColor = SurfaceContainerHigh,
+                        unfocusedContainerColor = SurfaceContainerHigh
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("whitelist_picker_search")
+                )
+
+                Text(
+                    text = stringResource(R.string.whitelist_picker_selected, selected.size, maxSelected),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (limitReached) WarmAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (limitReached) {
+                    Text(
+                        text = stringResource(R.string.whitelist_picker_limit_reached),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = WarmAmber
+                    )
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .testTag("whitelist_picker_list")
+                ) {
+                    items(items = visibleApps, key = { it.packageName }) { app ->
+                        val isSelected = app.packageName in selected
+                        val canToggle = isSelected || !limitReached
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = canToggle) {
+                                    selected = if (isSelected) {
+                                        selected - app.packageName
+                                    } else {
+                                        selected + app.packageName
+                                    }
+                                }
+                                .padding(horizontal = 4.dp, vertical = 6.dp)
+                                .testTag("whitelist_picker_row_${app.packageName}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = isSelected,
+                                onCheckedChange = null,
+                                enabled = canToggle,
+                                colors = CheckboxDefaults.colors(checkedColor = SoftTeal)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            AppIconThumbnail(
+                                packageName = app.packageName,
+                                appName = app.appName,
+                                size = 34.dp
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = app.appName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface.copy(
+                                    alpha = if (canToggle) 1f else 0.4f
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(selected) },
+                modifier = Modifier.testTag("whitelist_picker_save")
+            ) {
+                Text(
+                    text = stringResource(R.string.action_save),
+                    color = SoftTeal,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.action_cancel),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    )
+}
+
+@Composable
+private fun WindDownCard(
+    enabled: Boolean,
+    startMinutes: Int,
+    endMinutes: Int,
+    onToggle: (Boolean) -> Unit,
+    onClickStart: () -> Unit,
+    onClickEnd: () -> Unit
+) {
+    // Re-check twice a minute so "Active now" flips on its own at the start/end time
+    var nowMinutes by remember { mutableIntStateOf(currentMinuteOfDay()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            nowMinutes = currentMinuteOfDay()
+        }
+    }
+
+    val activeNow = enabled && isMinuteInWindDownWindow(nowMinutes, startMinutes, endMinutes)
+    val accent = when {
+        activeNow -> WarmAmber
+        enabled -> ElectricIndigo
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val iconBg = when {
+        activeNow -> WarmAmberContainer
+        enabled -> ElectricIndigoContainer
+        else -> SurfaceContainerHigh
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = ElevatedCardSurface),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (enabled) accent.copy(alpha = 0.45f) else SubtleOutline
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("blocker_wind_down_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(iconBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NightsStay,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.winddown_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.winddown_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (enabled && startMinutes != endMinutes) {
+                        Text(
+                            text = if (activeNow) {
+                                stringResource(R.string.winddown_status_active)
+                            } else {
+                                stringResource(R.string.winddown_status_armed, formatMinuteOfDay(startMinutes))
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = onToggle,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                        checkedTrackColor = if (activeNow) WarmAmber else ElectricIndigo
+                    ),
+                    modifier = Modifier.testTag("blocker_wind_down_switch")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                WindDownTimePill(
+                    label = stringResource(R.string.winddown_start_label),
+                    minutes = startMinutes,
+                    highlighted = enabled,
+                    onClick = onClickStart,
+                    testTag = "blocker_wind_down_start",
+                    modifier = Modifier.weight(1f)
+                )
+                WindDownTimePill(
+                    label = stringResource(R.string.winddown_end_label),
+                    minutes = endMinutes,
+                    highlighted = enabled,
+                    onClick = onClickEnd,
+                    testTag = "blocker_wind_down_end",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (startMinutes == endMinutes) {
+                Text(
+                    text = stringResource(R.string.winddown_same_time_warning),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = WarmAmber
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WindDownTimePill(
+    label: String,
+    minutes: Int,
+    highlighted: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = if (highlighted) ElectricIndigoContainer else SurfaceContainerHigh,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (highlighted) ElectricIndigo.copy(alpha = 0.35f) else SubtleOutline
+        ),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = formatMinuteOfDay(minutes),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WindDownTimePickerDialog(
+    title: String,
+    initialMinutes: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit
+) {
+    val timePickerState = rememberTimePickerState(
+        initialHour = initialMinutes.coerceIn(0, 1439) / 60,
+        initialMinute = initialMinutes.coerceIn(0, 1439) % 60,
+        is24Hour = false
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = ElevatedCardSurface,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        },
+        text = {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                TimePicker(state = timePickerState)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(timePickerState.hour * 60 + timePickerState.minute) },
+                modifier = Modifier.testTag("wind_down_time_save")
+            ) {
+                Text(
+                    text = stringResource(R.string.action_save),
+                    color = SoftTeal,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.action_cancel),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

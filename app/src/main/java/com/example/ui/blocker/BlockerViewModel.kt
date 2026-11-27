@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.blocker.ActiveFocusSessionStore
 import com.example.blocker.BlockedWebsiteRule
+import com.example.blocker.FocusModeSettings
 import com.example.blocker.InstalledAppInfo
 import com.example.blocker.PermissionsHelper
 import com.example.blocker.SystemPermissionsStatus
@@ -53,6 +54,16 @@ data class BlockerUiState(
     val blockYoutubeShorts: Boolean = false,
     val youtubeShortsAlwaysActive: Boolean = false,
     val youtubeStudyMode: Boolean = false,
+    val whitelistModeEnabled: Boolean = false,
+    /** Allowed study apps in the order they were picked. */
+    val whitelistedPackages: List<String> = emptyList(),
+    val whitelistedApps: List<InstalledAppInfo> = emptyList(),
+    /** Every launchable app, for the Whitelist app picker. */
+    val allApps: List<InstalledAppInfo> = emptyList(),
+    val maxWhitelistedApps: Int = FocusRepository.MAX_WHITELISTED_PACKAGES,
+    val windDownEnabled: Boolean = false,
+    val windDownStartMinutes: Int = FocusModeSettings.DEFAULT_WIND_DOWN_START_MINUTES,
+    val windDownEndMinutes: Int = FocusModeSettings.DEFAULT_WIND_DOWN_END_MINUTES,
     val blockedWebsites: List<BlockedWebsiteItem> = emptyList(),
     val isFocusSessionRunning: Boolean = false,
     val searchQuery: String = "",
@@ -116,6 +127,12 @@ class BlockerViewModel(
                 .thenBy { it.appName.lowercase() }
         )
 
+        val whitelistedPackages = FocusModeSettings.parsePackages(settings.whitelistedPackages).toList()
+        val appNamesByPackage = apps.associate { it.packageName to it.appName }
+        val whitelistedApps = whitelistedPackages.map { pkg ->
+            InstalledAppInfo(packageName = pkg, appName = appNamesByPackage[pkg] ?: pkg)
+        }
+
         BlockerUiState(
             permissionsStatus = perms,
             strictModeEnabled = settings.strictModeEnabled,
@@ -124,6 +141,13 @@ class BlockerViewModel(
             blockYoutubeShorts = settings.blockYoutubeShorts,
             youtubeShortsAlwaysActive = settings.youtubeShortsAlwaysActive,
             youtubeStudyMode = settings.youtubeStudyMode,
+            whitelistModeEnabled = settings.whitelistModeEnabled,
+            whitelistedPackages = whitelistedPackages,
+            whitelistedApps = whitelistedApps,
+            allApps = apps,
+            windDownEnabled = settings.windDownEnabled,
+            windDownStartMinutes = settings.windDownStartMinutes,
+            windDownEndMinutes = settings.windDownEndMinutes,
             blockedWebsites = sites.map { BlockedWebsiteItem(it.id, it.domain, it.alwaysActive) },
             isFocusSessionRunning = runtime.isFocusSessionRunning,
             searchQuery = query,
@@ -223,6 +247,41 @@ class BlockerViewModel(
         viewModelScope.launch {
             repository.updateYoutubeStudyMode(enabled)
             ActiveFocusSessionStore.updateShortFormSettings { it.copy(youtubeStudyMode = enabled) }
+        }
+    }
+
+    fun setWhitelistModeEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateWhitelistModeEnabled(enabled)
+            ActiveFocusSessionStore.updateFocusModeSettings { it.copy(whitelistModeEnabled = enabled) }
+        }
+    }
+
+    fun setWhitelistedPackages(packages: List<String>) {
+        viewModelScope.launch {
+            val saved = repository.updateWhitelistedPackages(packages)
+            ActiveFocusSessionStore.updateFocusModeSettings { it.copy(whitelistedPackages = saved.toSet()) }
+        }
+    }
+
+    fun setWindDownEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateWindDownEnabled(enabled)
+            ActiveFocusSessionStore.updateFocusModeSettings { it.copy(windDownEnabled = enabled) }
+        }
+    }
+
+    fun setWindDownStartMinutes(minutes: Int) {
+        viewModelScope.launch {
+            val saved = repository.updateWindDownStartMinutes(minutes)
+            ActiveFocusSessionStore.updateFocusModeSettings { it.copy(windDownStartMinutes = saved) }
+        }
+    }
+
+    fun setWindDownEndMinutes(minutes: Int) {
+        viewModelScope.launch {
+            val saved = repository.updateWindDownEndMinutes(minutes)
+            ActiveFocusSessionStore.updateFocusModeSettings { it.copy(windDownEndMinutes = saved) }
         }
     }
 

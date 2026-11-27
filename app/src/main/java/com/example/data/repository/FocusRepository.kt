@@ -35,6 +35,11 @@ class FocusRepository(database: FocusDatabase) {
     private val appBlockRuleDao = database.appBlockRuleDao()
     private val blockedWebsiteDao = database.blockedWebsiteDao()
 
+    companion object {
+        /** Whitelist (Allow-Only) Mode lets the user allow at most this many study apps. */
+        const val MAX_WHITELISTED_PACKAGES = 5
+    }
+
     val appBlockRules: Flow<List<AppBlockRuleEntity>> = appBlockRuleDao.observeAllRules()
 
     val blockedWebsites: Flow<List<BlockedWebsiteEntity>> = blockedWebsiteDao.observeAll()
@@ -135,6 +140,47 @@ class FocusRepository(database: FocusDatabase) {
     suspend fun updateYoutubeStudyMode(enabled: Boolean) {
         val current = settingsDao.getSettings() ?: UserSettingsEntity()
         settingsDao.upsertSettings(current.copy(youtubeStudyMode = enabled))
+    }
+
+    suspend fun updateWhitelistModeEnabled(enabled: Boolean) {
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(whitelistModeEnabled = enabled))
+    }
+
+    /**
+     * Saves the allowed study apps as a comma-separated list (trimmed, de-duplicated, capped at
+     * [MAX_WHITELISTED_PACKAGES], order kept). Returns the list that was actually stored.
+     */
+    suspend fun updateWhitelistedPackages(packages: List<String>): List<String> {
+        val cleaned = packages
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.contains(',') }
+            .distinct()
+            .take(MAX_WHITELISTED_PACKAGES)
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(whitelistedPackages = cleaned.joinToString(",")))
+        return cleaned
+    }
+
+    suspend fun updateWindDownEnabled(enabled: Boolean) {
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(windDownEnabled = enabled))
+    }
+
+    /** Minutes after local midnight, clamped to 0..1439. Returns the stored value. */
+    suspend fun updateWindDownStartMinutes(minutes: Int): Int {
+        val clamped = minutes.coerceIn(0, 1439)
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(windDownStartMinutes = clamped))
+        return clamped
+    }
+
+    /** Minutes after local midnight, clamped to 0..1439. Returns the stored value. */
+    suspend fun updateWindDownEndMinutes(minutes: Int): Int {
+        val clamped = minutes.coerceIn(0, 1439)
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(windDownEndMinutes = clamped))
+        return clamped
     }
 
     /** Returns true if a new row was saved, false if the domain was already in the list. */

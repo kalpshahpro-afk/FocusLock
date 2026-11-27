@@ -1,12 +1,15 @@
 package com.example.blocker
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.telecom.TelecomManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import com.example.FocusLockApplication
 import com.example.R
@@ -16,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 
 enum class BlockReason(val key: String) {
@@ -23,7 +27,9 @@ enum class BlockReason(val key: String) {
     STRICT_MODE("STRICT_MODE"),
     DAILY_LIMIT("DAILY_LIMIT"),
     WEBSITE("WEBSITE"),
-    MINDFUL_PAUSE("MINDFUL_PAUSE");
+    MINDFUL_PAUSE("MINDFUL_PAUSE"),
+    WHITELIST("WHITELIST"),
+    WIND_DOWN("WIND_DOWN");
 
     companion object {
         fun fromKey(key: String?): BlockReason =
@@ -43,11 +49,33 @@ private class YoutubeScanResult {
     var homeTabSelected = false
 }
 
+/** Minutes since local midnight (0..1439) on this device right now. */
+internal fun currentMinuteOfDay(): Int {
+    val now = Calendar.getInstance()
+    return now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+}
+
+/**
+ * True when [nowMinutes] lies in the Wind-Down window [startMinutes, endMinutes), all expressed as
+ * minutes since local midnight. A window whose start is later than its end wraps past midnight
+ * (23:00 -> 07:00 covers 23:00..23:59 and 00:00..06:59). Start == end is an empty window.
+ */
+internal fun isMinuteInWindDownWindow(nowMinutes: Int, startMinutes: Int, endMinutes: Int): Boolean = when {
+    startMinutes == endMinutes -> false
+    startMinutes < endMinutes -> nowMinutes in startMinutes until endMinutes
+    else -> nowMinutes >= startMinutes || nowMinutes < endMinutes
+}
+
 class FocusAccessibilityService : AccessibilityService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val rulesCache = ConcurrentHashMap<String, AppBlockRuleEntity>()
+    @Volatile
     private var homePackages: Set<String> = emptySet()
+
+    // Dialer, in-call UI and enabled keyboards that Whitelist (Allow-Only) Mode never blocks
+    @Volatile
+    private var whitelistExemptPackages: Set<String> = WHITELIST_ALWAYS_ALLOWED_PACKAGES
 
     @Volatile
     private var lastBlockedPackage: String? = null
@@ -71,7 +99,7 @@ class FocusAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        homePackages = UsageStatsHelper.getHomeLauncherPackages(this)
+        refreshWhitelistExemptions()
         val app = applicationContext as? FocusLockApplication ?: return
 
         serviceScope.launch {
@@ -106,6 +134,8 @@ class FocusAccessibilityService : AccessibilityService() {
                         windDownEndMinutes = settings.windDownEndMinutes
                     )
                 )
+                // Pick up a changed default launcher / newly enabled keyboard when the mode is on
+                if (settings.whitelistModeEnabled) refreshWhitelistExemptions()
             }
         }
         serviceScope.launch {
@@ -150,8 +180,8 @@ class FocusAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Returns true if an app-level block (strict mode, focus session, daily limit or Mindful Pause)
-     * was applied.
+     * Returns true if an app-level block (strict mode, whitelist mode, focus session / wind-down,
+     * daily limit or Mindful Pause) was applied.
      */
     private fun enforceAppBlockRules(packageName: String): Boolean {
         val runtime = ActiveFocusSessionStore.current
@@ -174,20 +204,39 @@ class FocusAccessibilityService : AccessibilityService() {
             return true
         }
 
+        // 2. Whitelist (Allow-Only) Mode: during a focus session everything outside the allow list
+        //    is blocked, whether or not it has a rule. Strict Mode above still wins for Settings
+        //    and Package Installer even if the user allowed them.
+        val modeSettings = ActiveFocusSessionStore.focusModeSettings.value
+        if (runtime.isFocusSessionRunning &&
+            modeSettings.whitelistModeEnabled &&
+            !isAllowedInWhitelistMode(packageName, modeSettings)
+        ) {
+            enforceBlock(
+                packageName = packageName,
+                appName = rulesCache[packageName]?.appName?.takeIf { it.isNotBlank() }
+                    ?: UsageStatsHelper.loadAppLabel(this, packageName),
+                reason = BlockReason.WHITELIST,
+                dailyLimitMinutes = 0
+            )
+            return true
+        }
+
         val rule = rulesCache[packageName] ?: return false
 
-        // 2. Active Focus Session blocklist
-        if (runtime.isFocusSessionRunning && rule.blockDuringFocus) {
+        // 3. "Block During Focus" blocklist: during a focus session, or inside the Wind-Down window
+        val windDownActive = isWindDownActiveNow()
+        if ((runtime.isFocusSessionRunning || windDownActive) && rule.blockDuringFocus) {
             enforceBlock(
                 packageName = packageName,
                 appName = rule.appName.ifBlank { UsageStatsHelper.loadAppLabel(this, packageName) },
-                reason = BlockReason.FOCUS_SESSION,
+                reason = if (runtime.isFocusSessionRunning) BlockReason.FOCUS_SESSION else BlockReason.WIND_DOWN,
                 dailyLimitMinutes = rule.dailyLimitMinutes
             )
             return true
         }
 
-        // 3. Daily Usage Limit check
+        // 4. Daily Usage Limit check
         if (rule.dailyLimitMinutes > 0) {
             val usedTodayMinutes = UsageStatsHelper.getTodayUsageMinutesForPackage(this, packageName)
             if (usedTodayMinutes >= rule.dailyLimitMinutes) {
@@ -201,7 +250,7 @@ class FocusAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 4. Mindful Pause ("Take a Breath"). Only reached when nothing above hard-blocked the app,
+        // 5. Mindful Pause ("Take a Breath"). Only reached when nothing above hard-blocked the app,
         //    and skipped while the user holds an active 5-minute temporary pass for it.
         if (packageName in ActiveFocusSessionStore.mindfulPausePackages.value &&
             !ActiveFocusSessionStore.hasActiveTemporaryPass(packageName)
@@ -217,6 +266,61 @@ class FocusAccessibilityService : AccessibilityService() {
         return false
     }
 
+    /** True while Wind-Down is enabled and the current local time is inside its schedule. */
+    private fun isWindDownActiveNow(): Boolean {
+        val settings = ActiveFocusSessionStore.focusModeSettings.value
+        return settings.windDownEnabled &&
+            isMinuteInWindDownWindow(
+                nowMinutes = currentMinuteOfDay(),
+                startMinutes = settings.windDownStartMinutes,
+                endMinutes = settings.windDownEndMinutes
+            )
+    }
+
+    /**
+     * Whitelist Mode exemptions: FocusLock, the home launcher(s), SystemUI, the default dialer and
+     * in-call UI, enabled keyboards, plus the user's allowed study apps.
+     */
+    private fun isAllowedInWhitelistMode(packageName: String, settings: FocusModeSettings): Boolean {
+        return packageName == this.packageName ||
+            packageName in homePackages ||
+            packageName in whitelistExemptPackages ||
+            packageName in settings.whitelistedPackages
+    }
+
+    /** Re-resolves the home launcher(s), default dialer and enabled keyboards. */
+    private fun refreshWhitelistExemptions() {
+        homePackages = UsageStatsHelper.getHomeLauncherPackages(this)
+
+        val exempt = HashSet<String>(WHITELIST_ALWAYS_ALLOWED_PACKAGES)
+        try {
+            (getSystemService(Context.TELECOM_SERVICE) as? TelecomManager)
+                ?.defaultDialerPackage
+                ?.let { exempt.add(it) }
+        } catch (_: Throwable) {
+            // Dialer lookup is best-effort
+        }
+        try {
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                ?.enabledInputMethodList
+                ?.forEach { exempt.add(it.packageName) }
+        } catch (_: Throwable) {
+            // Keyboard lookup is best-effort
+        }
+        whitelistExemptPackages = exempt
+    }
+
+    /**
+     * Wind-Down counts as "focus on" for Reels/Shorts blocking, but not for Study Mode, which
+     * stays tied to a running focus session.
+     */
+    private fun shortsBlockingApplies(
+        settings: ShortFormBlockSettings,
+        focusRunning: Boolean,
+        windDownActive: Boolean
+    ): Boolean =
+        settings.shortsBlockingApplies(focusRunning) || (windDownActive && settings.blockYoutubeShorts)
+
     // ---------------------------------------------------------------------------------------
     // In-app content blocking: Instagram Reels, YouTube Shorts / Study Mode, Chrome websites
     // ---------------------------------------------------------------------------------------
@@ -224,10 +328,12 @@ class FocusAccessibilityService : AccessibilityService() {
     private fun isContentScanApplicable(packageName: String): Boolean {
         val settings = ActiveFocusSessionStore.shortFormSettings.value
         val focusRunning = ActiveFocusSessionStore.current.isFocusSessionRunning
+        val windDownActive = isWindDownActiveNow()
         return when (packageName) {
-            INSTAGRAM_PACKAGE -> settings.reelsBlockingApplies(focusRunning)
+            INSTAGRAM_PACKAGE -> settings.reelsBlockingApplies(focusRunning || windDownActive)
             YOUTUBE_PACKAGE ->
-                settings.shortsBlockingApplies(focusRunning) || settings.studyModeApplies(focusRunning)
+                shortsBlockingApplies(settings, focusRunning, windDownActive) ||
+                    settings.studyModeApplies(focusRunning)
             CHROME_PACKAGE ->
                 ActiveFocusSessionStore.blockedWebsites.value.any { it.alwaysActive || focusRunning }
             else -> false
@@ -291,7 +397,7 @@ class FocusAccessibilityService : AccessibilityService() {
         val result = YoutubeScanResult()
         scanYoutubeTree(
             node = root,
-            checkShorts = settings.shortsBlockingApplies(focusRunning),
+            checkShorts = shortsBlockingApplies(settings, focusRunning, isWindDownActiveNow()),
             checkHome = settings.studyModeApplies(focusRunning),
             depth = 0,
             inPivotBar = false,
@@ -501,6 +607,15 @@ class FocusAccessibilityService : AccessibilityService() {
             ViewIdMatcher("reel_recycler"),
             ViewIdMatcher("reel_player_page_container"),
             ViewIdMatcher("shorts_player")
+        )
+
+        // Never blocked by Whitelist Mode so calls (including emergency calls) always work
+        private val WHITELIST_ALWAYS_ALLOWED_PACKAGES = setOf(
+            "com.android.systemui",
+            "com.android.incallui",
+            "com.samsung.android.incallui",
+            "com.android.phone",
+            "com.android.emergency"
         )
 
         val STRICT_MODE_PROTECTED_PACKAGES = setOf(
