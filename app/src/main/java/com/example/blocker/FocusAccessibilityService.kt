@@ -22,7 +22,8 @@ enum class BlockReason(val key: String) {
     FOCUS_SESSION("FOCUS_SESSION"),
     STRICT_MODE("STRICT_MODE"),
     DAILY_LIMIT("DAILY_LIMIT"),
-    WEBSITE("WEBSITE");
+    WEBSITE("WEBSITE"),
+    MINDFUL_PAUSE("MINDFUL_PAUSE");
 
     companion object {
         fun fromKey(key: String?): BlockReason =
@@ -79,6 +80,9 @@ class FocusAccessibilityService : AccessibilityService() {
                 rules.forEach { rule ->
                     rulesCache[rule.packageName] = rule
                 }
+                ActiveFocusSessionStore.setMindfulPausePackages(
+                    rules.filter { it.mindfulPause }.map { it.packageName }.toSet()
+                )
             }
         }
         serviceScope.launch {
@@ -91,6 +95,15 @@ class FocusAccessibilityService : AccessibilityService() {
                         blockYoutubeShorts = settings.blockYoutubeShorts,
                         youtubeShortsAlwaysActive = settings.youtubeShortsAlwaysActive,
                         youtubeStudyMode = settings.youtubeStudyMode
+                    )
+                )
+                ActiveFocusSessionStore.setFocusModeSettings(
+                    FocusModeSettings(
+                        whitelistModeEnabled = settings.whitelistModeEnabled,
+                        whitelistedPackages = FocusModeSettings.parsePackages(settings.whitelistedPackages),
+                        windDownEnabled = settings.windDownEnabled,
+                        windDownStartMinutes = settings.windDownStartMinutes,
+                        windDownEndMinutes = settings.windDownEndMinutes
                     )
                 )
             }
@@ -136,7 +149,10 @@ class FocusAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** Returns true if an app-level block (strict mode, focus session or daily limit) was applied. */
+    /**
+     * Returns true if an app-level block (strict mode, focus session, daily limit or Mindful Pause)
+     * was applied.
+     */
     private fun enforceAppBlockRules(packageName: String): Boolean {
         val runtime = ActiveFocusSessionStore.current
 
@@ -183,6 +199,20 @@ class FocusAccessibilityService : AccessibilityService() {
                 )
                 return true
             }
+        }
+
+        // 4. Mindful Pause ("Take a Breath"). Only reached when nothing above hard-blocked the app,
+        //    and skipped while the user holds an active 5-minute temporary pass for it.
+        if (packageName in ActiveFocusSessionStore.mindfulPausePackages.value &&
+            !ActiveFocusSessionStore.hasActiveTemporaryPass(packageName)
+        ) {
+            enforceBlock(
+                packageName = packageName,
+                appName = rule.appName.ifBlank { UsageStatsHelper.loadAppLabel(this, packageName) },
+                reason = BlockReason.MINDFUL_PAUSE,
+                dailyLimitMinutes = 0
+            )
+            return true
         }
         return false
     }

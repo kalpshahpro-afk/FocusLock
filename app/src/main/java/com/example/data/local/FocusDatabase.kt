@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AppBlockRuleEntity::class,
         BlockedWebsiteEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class FocusDatabase : RoomDatabase() {
@@ -72,6 +72,17 @@ abstract class FocusDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `app_block_rules` ADD COLUMN `mindfulPause` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `whitelistModeEnabled` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `whitelistedPackages` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `windDownEnabled` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `windDownStartMinutes` INTEGER NOT NULL DEFAULT 1380")
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `windDownEndMinutes` INTEGER NOT NULL DEFAULT 420")
+            }
+        }
+
         @Volatile
         private var INSTANCE: FocusDatabase? = null
 
@@ -83,7 +94,7 @@ abstract class FocusDatabase : RoomDatabase() {
                     FocusDatabase::class.java,
                     "focuslock_database"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()
                     .also { INSTANCE = it }

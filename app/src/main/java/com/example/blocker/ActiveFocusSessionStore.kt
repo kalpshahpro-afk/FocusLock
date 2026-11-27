@@ -1,6 +1,7 @@
 package com.example.blocker
 
 import android.content.Context
+import android.os.SystemClock
 import com.example.FocusLockApplication
 import com.example.data.local.FocusTimerMode
 import kotlinx.coroutines.CoroutineScope
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 data class ActiveFocusRuntimeState(
     val isFocusSessionRunning: Boolean = false,
@@ -43,6 +45,27 @@ data class ShortFormBlockSettings(
     fun shortsBlockingApplies(isFocusSessionRunning: Boolean): Boolean =
         studyModeApplies(isFocusSessionRunning) ||
             (blockYoutubeShorts && (youtubeShortsAlwaysActive || isFocusSessionRunning))
+}
+
+/**
+ * Whitelist Mode and Wind Down preferences mirrored from Room (UserSettingsEntity, v5) so the
+ * accessibility service can read them synchronously.
+ */
+data class FocusModeSettings(
+    val whitelistModeEnabled: Boolean = false,
+    val whitelistedPackages: Set<String> = emptySet(),
+    val windDownEnabled: Boolean = false,
+    val windDownStartMinutes: Int = DEFAULT_WIND_DOWN_START_MINUTES,
+    val windDownEndMinutes: Int = DEFAULT_WIND_DOWN_END_MINUTES
+) {
+    companion object {
+        const val DEFAULT_WIND_DOWN_START_MINUTES = 1380 // 23:00
+        const val DEFAULT_WIND_DOWN_END_MINUTES = 420 // 07:00
+
+        /** Parses the comma-separated `whitelistedPackages` column into a set. */
+        fun parsePackages(csv: String): Set<String> =
+            csv.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
 }
 
 /** A saved blocked website, mirrored from Room so the service never queries the database. */
@@ -81,6 +104,39 @@ object ActiveFocusSessionStore {
 
     fun setBlockedWebsites(sites: List<BlockedWebsiteRule>) {
         _blockedWebsites.value = sites
+    }
+
+    private val _focusModeSettings = MutableStateFlow(FocusModeSettings())
+    val focusModeSettings: StateFlow<FocusModeSettings> = _focusModeSettings.asStateFlow()
+
+    fun setFocusModeSettings(settings: FocusModeSettings) {
+        _focusModeSettings.value = settings
+    }
+
+    /** Packages with "Mindful Pause" enabled, mirrored from app_block_rules. */
+    private val _mindfulPausePackages = MutableStateFlow<Set<String>>(emptySet())
+    val mindfulPausePackages: StateFlow<Set<String>> = _mindfulPausePackages.asStateFlow()
+
+    fun setMindfulPausePackages(packages: Set<String>) {
+        _mindfulPausePackages.value = packages
+    }
+
+    // ---- Temporary passes ("Continue for 5 mins" on the Mindful Pause screen) ----
+    // In memory only and based on elapsedRealtime, so changing the wall clock cannot extend a pass.
+
+    const val TEMPORARY_PASS_DURATION_MS = 5 * 60_000L
+
+    private val temporaryPassExpiry = ConcurrentHashMap<String, Long>()
+
+    fun grantTemporaryPass(packageName: String, durationMs: Long = TEMPORARY_PASS_DURATION_MS) {
+        temporaryPassExpiry[packageName] = SystemClock.elapsedRealtime() + durationMs
+    }
+
+    fun hasActiveTemporaryPass(packageName: String): Boolean {
+        val expiry = temporaryPassExpiry[packageName] ?: return false
+        if (SystemClock.elapsedRealtime() < expiry) return true
+        temporaryPassExpiry.remove(packageName, expiry)
+        return false
     }
 
     fun updateFocusRuntime(

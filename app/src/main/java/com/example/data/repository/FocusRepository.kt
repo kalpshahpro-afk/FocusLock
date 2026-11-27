@@ -214,27 +214,47 @@ class FocusRepository(database: FocusDatabase) {
 
     suspend fun setBlockDuringFocus(packageName: String, appName: String, enabled: Boolean) {
         val existing = appBlockRuleDao.getRuleForPackage(packageName)
-        val dailyLimit = existing?.dailyLimitMinutes ?: 0
-        if (!enabled && dailyLimit <= 0) {
-            appBlockRuleDao.deleteRule(packageName)
-        } else {
-            appBlockRuleDao.upsertRule(
-                AppBlockRuleEntity(
-                    packageName = packageName,
-                    appName = appName,
-                    blockDuringFocus = enabled,
-                    dailyLimitMinutes = dailyLimit,
-                    updatedAt = System.currentTimeMillis()
-                )
-            )
-        }
+        saveOrDeleteRule(
+            packageName = packageName,
+            appName = appName,
+            blockDuringFocus = enabled,
+            dailyLimitMinutes = existing?.dailyLimitMinutes ?: 0,
+            mindfulPause = existing?.mindfulPause ?: false
+        )
     }
 
     suspend fun setDailyLimitMinutes(packageName: String, appName: String, limitMinutes: Int) {
         val clamped = limitMinutes.coerceIn(0, 720)
         val existing = appBlockRuleDao.getRuleForPackage(packageName)
-        val blockDuringFocus = existing?.blockDuringFocus ?: false
-        if (!blockDuringFocus && clamped <= 0) {
+        saveOrDeleteRule(
+            packageName = packageName,
+            appName = appName,
+            blockDuringFocus = existing?.blockDuringFocus ?: false,
+            dailyLimitMinutes = clamped,
+            mindfulPause = existing?.mindfulPause ?: false
+        )
+    }
+
+    suspend fun setMindfulPause(packageName: String, appName: String, enabled: Boolean) {
+        val existing = appBlockRuleDao.getRuleForPackage(packageName)
+        saveOrDeleteRule(
+            packageName = packageName,
+            appName = appName,
+            blockDuringFocus = existing?.blockDuringFocus ?: false,
+            dailyLimitMinutes = existing?.dailyLimitMinutes ?: 0,
+            mindfulPause = enabled
+        )
+    }
+
+    /** A rule row only exists while at least one of its three settings is active. */
+    private suspend fun saveOrDeleteRule(
+        packageName: String,
+        appName: String,
+        blockDuringFocus: Boolean,
+        dailyLimitMinutes: Int,
+        mindfulPause: Boolean
+    ) {
+        if (!blockDuringFocus && dailyLimitMinutes <= 0 && !mindfulPause) {
             appBlockRuleDao.deleteRule(packageName)
         } else {
             appBlockRuleDao.upsertRule(
@@ -242,7 +262,8 @@ class FocusRepository(database: FocusDatabase) {
                     packageName = packageName,
                     appName = appName,
                     blockDuringFocus = blockDuringFocus,
-                    dailyLimitMinutes = clamped,
+                    dailyLimitMinutes = dailyLimitMinutes,
+                    mindfulPause = mindfulPause,
                     updatedAt = System.currentTimeMillis()
                 )
             )

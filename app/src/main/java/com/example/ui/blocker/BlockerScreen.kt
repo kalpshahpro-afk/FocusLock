@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.HourglassTop
@@ -102,6 +103,7 @@ fun BlockerScreen(
     onSelectFilter: (BlockerAppFilter) -> Unit,
     onToggleBlockDuringFocus: (BlockerAppItem, Boolean) -> Unit,
     onSetDailyLimit: (BlockerAppItem, Int) -> Unit,
+    onToggleMindfulPause: (BlockerAppItem, Boolean) -> Unit,
     onToggleStrictMode: (Boolean) -> Unit,
     onToggleBlockInstagramReels: (Boolean) -> Unit,
     onSetInstagramReelsAlwaysActive: (Boolean) -> Unit,
@@ -364,6 +366,9 @@ fun BlockerScreen(
                         showTodayUsage = uiState.permissionsStatus.usageAccessGranted,
                         onToggleBlockDuringFocus = { enabled ->
                             onToggleBlockDuringFocus(appItem, enabled)
+                        },
+                        onToggleMindfulPause = { enabled ->
+                            onToggleMindfulPause(appItem, enabled)
                         },
                         onClickDailyLimit = { editingLimitApp = appItem }
                     )
@@ -983,9 +988,10 @@ private fun BlockerAppRuleRow(
     item: BlockerAppItem,
     showTodayUsage: Boolean,
     onToggleBlockDuringFocus: (Boolean) -> Unit,
+    onToggleMindfulPause: (Boolean) -> Unit,
     onClickDailyLimit: () -> Unit
 ) {
-    val hasAnyRule = item.blockDuringFocus || item.dailyLimitMinutes > 0
+    val hasAnyRule = item.blockDuringFocus || item.dailyLimitMinutes > 0 || item.mindfulPause
 
     Card(
         colors = CardDefaults.cardColors(containerColor = ElevatedCardSurface),
@@ -1092,7 +1098,7 @@ private fun BlockerAppRuleRow(
                 }
             }
 
-            // Bottom control row: Block During Focus switch
+            // Bottom control rows: Block During Focus switch, then Mindful Pause switch
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1131,6 +1137,48 @@ private fun BlockerAppRuleRow(
                         checkedTrackColor = ElectricIndigo
                     ),
                     modifier = Modifier.testTag("blocker_focus_switch_${item.packageName}")
+                )
+            }
+
+            // Mindful Pause ("Take a Breath"): a 10-second breathing pause every time the app opens
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceContainerHigh.copy(alpha = 0.55f))
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Air,
+                        contentDescription = null,
+                        tint = if (item.mindfulPause) SoftTeal else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.blocker_mindful_pause_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (item.mindfulPause) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+
+                Switch(
+                    checked = item.mindfulPause,
+                    onCheckedChange = onToggleMindfulPause,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                        checkedTrackColor = SoftTeal
+                    ),
+                    modifier = Modifier.testTag("blocker_mindful_switch_${item.packageName}")
                 )
             }
         }

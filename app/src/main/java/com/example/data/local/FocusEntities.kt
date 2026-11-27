@@ -58,7 +58,16 @@ data class UserSettingsEntity(
     val instagramReelsAlwaysActive: Boolean = false,
     val blockYoutubeShorts: Boolean = false,
     val youtubeShortsAlwaysActive: Boolean = false,
-    val youtubeStudyMode: Boolean = false
+    val youtubeStudyMode: Boolean = false,
+    // v5: Whitelist Mode + Wind Down
+    val whitelistModeEnabled: Boolean = false,
+    /** Comma-separated package names allowed while Whitelist Mode is on. */
+    val whitelistedPackages: String = "",
+    val windDownEnabled: Boolean = false,
+    /** Minutes after local midnight; 1380 = 23:00. */
+    val windDownStartMinutes: Int = 1380,
+    /** Minutes after local midnight; 420 = 07:00. */
+    val windDownEndMinutes: Int = 420
 )
 
 @Entity(tableName = "app_block_rules")
@@ -67,6 +76,8 @@ data class AppBlockRuleEntity(
     val appName: String,
     val blockDuringFocus: Boolean = false,
     val dailyLimitMinutes: Int = 0,
+    /** v5: "Take a Breath" - show a 10-second breathing pause every time this app opens. */
+    val mindfulPause: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis()
 )
 

@@ -258,4 +258,18 @@
     <string name="celebration_title">Session complete!</string>
     <string name="celebration_body">You focused for %1$d min on %2$s.</string>
     <string name="celebration_dismiss">Keep going</string>
+
+    <!-- Mindful Pause ("Take a Breath") -->
+    <string name="blocker_mindful_pause_label">Mindful Pause (10s)</string>
+    <string name="overlay_reason_mindful_pause">Mindful Pause</string>
+    <string name="mindful_pause_title">Take a Breath</string>
+    <string name="mindful_pause_breathe_in">Breathe in…</string>
+    <string name="mindful_pause_breathe_out">Breathe out…</string>
+    <string name="mindful_pause_countdown_cd">%1$d seconds remaining</string>
+    <string name="mindful_open_count_first">This is your first time opening %1$s today</string>
+    <string name="mindful_open_count_other">You\'ve opened %1$s %2$d times today</string>
+    <string name="mindful_open_count_unknown">Pause for a moment before opening %1$s</string>
+    <string name="mindful_go_back_to_focus">Go Back to Focus</string>
+    <string name="mindful_continue_5_min">Continue for 5 mins</string>
+    <string name="mindful_continue_hint">Continue unlocks in %1$ds</string>
 </resources>

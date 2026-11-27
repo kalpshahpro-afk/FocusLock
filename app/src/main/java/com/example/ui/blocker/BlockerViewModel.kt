@@ -32,7 +32,8 @@ data class BlockerAppItem(
     val appName: String,
     val blockDuringFocus: Boolean = false,
     val dailyLimitMinutes: Int = 0,
-    val todayUsageMinutes: Int = 0
+    val todayUsageMinutes: Int = 0,
+    val mindfulPause: Boolean = false
 ) {
     val isDailyLimitReached: Boolean
         get() = dailyLimitMinutes > 0 && todayUsageMinutes >= dailyLimitMinutes
@@ -94,7 +95,8 @@ class BlockerViewModel(
                 appName = app.appName,
                 blockDuringFocus = rule?.blockDuringFocus ?: false,
                 dailyLimitMinutes = rule?.dailyLimitMinutes ?: 0,
-                todayUsageMinutes = usageMap[app.packageName] ?: 0
+                todayUsageMinutes = usageMap[app.packageName] ?: 0,
+                mindfulPause = rule?.mindfulPause ?: false
             )
         }
 
@@ -110,7 +112,7 @@ class BlockerViewModel(
             }
             matchesSearch && matchesFilter
         }.sortedWith(
-            compareByDescending<BlockerAppItem> { it.blockDuringFocus || it.dailyLimitMinutes > 0 }
+            compareByDescending<BlockerAppItem> { it.blockDuringFocus || it.dailyLimitMinutes > 0 || it.mindfulPause }
                 .thenBy { it.appName.lowercase() }
         )
 
@@ -147,6 +149,13 @@ class BlockerViewModel(
                 )
             }
         }
+        viewModelScope.launch {
+            repository.appBlockRules.collect { rules ->
+                ActiveFocusSessionStore.setMindfulPausePackages(
+                    rules.filter { it.mindfulPause }.map { it.packageName }.toSet()
+                )
+            }
+        }
     }
 
     fun updateSearchQuery(query: String) {
@@ -160,6 +169,12 @@ class BlockerViewModel(
     fun toggleBlockDuringFocus(app: BlockerAppItem, enabled: Boolean) {
         viewModelScope.launch {
             repository.setBlockDuringFocus(app.packageName, app.appName, enabled)
+        }
+    }
+
+    fun toggleMindfulPause(app: BlockerAppItem, enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setMindfulPause(app.packageName, app.appName, enabled)
         }
     }
 

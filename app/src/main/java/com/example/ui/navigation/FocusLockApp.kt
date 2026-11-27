@@ -338,6 +338,7 @@ fun FocusLockApp() {
                             onSearchQueryChange = blockerViewModel::updateSearchQuery,
                             onSelectFilter = blockerViewModel::selectFilter,
                             onToggleBlockDuringFocus = blockerViewModel::toggleBlockDuringFocus,
+                            onToggleMindfulPause = blockerViewModel::toggleMindfulPause,
                             onSetDailyLimit = blockerViewModel::setDailyLimitMinutes,
                             onToggleStrictMode = blockerViewModel::toggleStrictMode,
                             onToggleBlockInstagramReels = blockerViewModel::setBlockInstagramReels,
