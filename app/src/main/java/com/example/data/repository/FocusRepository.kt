@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.data.local.AppBlockRuleEntity
+import com.example.data.local.BlockedWebsiteEntity
 import com.example.data.local.FocusDatabase
 import com.example.data.local.FocusSessionEntity
 import com.example.data.local.FocusTimerMode
@@ -32,8 +33,16 @@ class FocusRepository(database: FocusDatabase) {
     private val scheduleDao = database.scheduleBlockDao()
     private val settingsDao = database.userSettingsDao()
     private val appBlockRuleDao = database.appBlockRuleDao()
+    private val blockedWebsiteDao = database.blockedWebsiteDao()
+
+    companion object {
+        /** Whitelist (Allow-Only) Mode lets the user allow at most this many study apps. */
+        const val MAX_WHITELISTED_PACKAGES = 5
+    }
 
     val appBlockRules: Flow<List<AppBlockRuleEntity>> = appBlockRuleDao.observeAllRules()
+
+    val blockedWebsites: Flow<List<BlockedWebsiteEntity>> = blockedWebsiteDao.observeAll()
 
     val subjectTags: Flow<List<SubjectTagEntity>> = tagDao.observeAllTags()
 
@@ -108,6 +117,87 @@ class FocusRepository(database: FocusDatabase) {
         settingsDao.upsertSettings(current.copy(strictModeEnabled = enabled))
     }
 
+    suspend fun updateBlockInstagramReels(enabled: Boolean) {
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(blockInstagramReels = enabled))
+    }
+
+    suspend fun updateInstagramReelsAlwaysActive(alwaysActive: Boolean) {
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(instagramReelsAlwaysActive = alwaysActive))
+    }
+
+    suspend fun updateBlockYoutubeShorts(enabled: Boolean) {
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(blockYoutubeShorts = enabled))
+    }
+
+    suspend fun updateYoutubeShortsAlwaysActive(alwaysActive: Boolean) {
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(youtubeShortsAlwaysActive = alwaysActive))
+    }
+
+    suspend fun updateYoutubeStudyMode(enabled: Boolean) {
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(youtubeStudyMode = enabled))
+    }
+
+    suspend fun updateWhitelistModeEnabled(enabled: Boolean) {
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(whitelistModeEnabled = enabled))
+    }
+
+    /**
+     * Saves the allowed study apps as a comma-separated list (trimmed, de-duplicated, capped at
+     * [MAX_WHITELISTED_PACKAGES], order kept). Returns the list that was actually stored.
+     */
+    suspend fun updateWhitelistedPackages(packages: List<String>): List<String> {
+        val cleaned = packages
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.contains(',') }
+            .distinct()
+            .take(MAX_WHITELISTED_PACKAGES)
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(whitelistedPackages = cleaned.joinToString(",")))
+        return cleaned
+    }
+
+    suspend fun updateWindDownEnabled(enabled: Boolean) {
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(windDownEnabled = enabled))
+    }
+
+    /** Minutes after local midnight, clamped to 0..1439. Returns the stored value. */
+    suspend fun updateWindDownStartMinutes(minutes: Int): Int {
+        val clamped = minutes.coerceIn(0, 1439)
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(windDownStartMinutes = clamped))
+        return clamped
+    }
+
+    /** Minutes after local midnight, clamped to 0..1439. Returns the stored value. */
+    suspend fun updateWindDownEndMinutes(minutes: Int): Int {
+        val clamped = minutes.coerceIn(0, 1439)
+        val current = settingsDao.getSettings() ?: UserSettingsEntity()
+        settingsDao.upsertSettings(current.copy(windDownEndMinutes = clamped))
+        return clamped
+    }
+
+    /** Returns true if a new row was saved, false if the domain was already in the list. */
+    suspend fun addBlockedWebsite(domain: String, alwaysActive: Boolean = false): Boolean {
+        return blockedWebsiteDao.insert(
+            BlockedWebsiteEntity(domain = domain, alwaysActive = alwaysActive)
+        ) != -1L
+    }
+
+    suspend fun setBlockedWebsiteAlwaysActive(id: Long, alwaysActive: Boolean) {
+        blockedWebsiteDao.setAlwaysActive(id, alwaysActive)
+    }
+
+    suspend fun removeBlockedWebsite(id: Long) {
+        blockedWebsiteDao.deleteById(id)
+    }
+
     suspend fun updatePomodoroConfig(focusMin: Int, shortBreakMin: Int, longBreakMin: Int) {
         val current = settingsDao.getSettings() ?: UserSettingsEntity()
         settingsDao.upsertSettings(
@@ -170,27 +260,47 @@ class FocusRepository(database: FocusDatabase) {
 
     suspend fun setBlockDuringFocus(packageName: String, appName: String, enabled: Boolean) {
         val existing = appBlockRuleDao.getRuleForPackage(packageName)
-        val dailyLimit = existing?.dailyLimitMinutes ?: 0
-        if (!enabled && dailyLimit <= 0) {
-            appBlockRuleDao.deleteRule(packageName)
-        } else {
-            appBlockRuleDao.upsertRule(
-                AppBlockRuleEntity(
-                    packageName = packageName,
-                    appName = appName,
-                    blockDuringFocus = enabled,
-                    dailyLimitMinutes = dailyLimit,
-                    updatedAt = System.currentTimeMillis()
-                )
-            )
-        }
+        saveOrDeleteRule(
+            packageName = packageName,
+            appName = appName,
+            blockDuringFocus = enabled,
+            dailyLimitMinutes = existing?.dailyLimitMinutes ?: 0,
+            mindfulPause = existing?.mindfulPause ?: false
+        )
     }
 
     suspend fun setDailyLimitMinutes(packageName: String, appName: String, limitMinutes: Int) {
         val clamped = limitMinutes.coerceIn(0, 720)
         val existing = appBlockRuleDao.getRuleForPackage(packageName)
-        val blockDuringFocus = existing?.blockDuringFocus ?: false
-        if (!blockDuringFocus && clamped <= 0) {
+        saveOrDeleteRule(
+            packageName = packageName,
+            appName = appName,
+            blockDuringFocus = existing?.blockDuringFocus ?: false,
+            dailyLimitMinutes = clamped,
+            mindfulPause = existing?.mindfulPause ?: false
+        )
+    }
+
+    suspend fun setMindfulPause(packageName: String, appName: String, enabled: Boolean) {
+        val existing = appBlockRuleDao.getRuleForPackage(packageName)
+        saveOrDeleteRule(
+            packageName = packageName,
+            appName = appName,
+            blockDuringFocus = existing?.blockDuringFocus ?: false,
+            dailyLimitMinutes = existing?.dailyLimitMinutes ?: 0,
+            mindfulPause = enabled
+        )
+    }
+
+    /** A rule row only exists while at least one of its three settings is active. */
+    private suspend fun saveOrDeleteRule(
+        packageName: String,
+        appName: String,
+        blockDuringFocus: Boolean,
+        dailyLimitMinutes: Int,
+        mindfulPause: Boolean
+    ) {
+        if (!blockDuringFocus && dailyLimitMinutes <= 0 && !mindfulPause) {
             appBlockRuleDao.deleteRule(packageName)
         } else {
             appBlockRuleDao.upsertRule(
@@ -198,7 +308,8 @@ class FocusRepository(database: FocusDatabase) {
                     packageName = packageName,
                     appName = appName,
                     blockDuringFocus = blockDuringFocus,
-                    dailyLimitMinutes = clamped,
+                    dailyLimitMinutes = dailyLimitMinutes,
+                    mindfulPause = mindfulPause,
                     updatedAt = System.currentTimeMillis()
                 )
             )

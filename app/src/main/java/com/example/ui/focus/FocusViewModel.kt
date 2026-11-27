@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -93,6 +94,13 @@ data class FocusUiState(
         }
 }
 
+/** Shown as a celebration overlay on the Focus tab after a session is completed. */
+data class SessionCelebration(
+    val id: Int,
+    val minutes: Int,
+    val tagName: String
+)
+
 sealed interface FocusUiEvent {
     data class SessionLogged(val minutes: Int, val tagName: String) : FocusUiEvent
     data object SessionTooShort : FocusUiEvent
@@ -111,6 +119,23 @@ class FocusViewModel(
     private val ambientFlags = MutableStateFlow(Triple(false, false, false))
     private val _events = MutableSharedFlow<FocusUiEvent>()
     val events: SharedFlow<FocusUiEvent> = _events.asSharedFlow()
+
+    private val _celebration = MutableStateFlow<SessionCelebration?>(null)
+    val celebration: StateFlow<SessionCelebration?> = _celebration.asStateFlow()
+    private var celebrationCounter = 0
+
+    fun dismissCelebration() {
+        _celebration.value = null
+    }
+
+    private fun celebrate(minutes: Int, tagName: String) {
+        celebrationCounter += 1
+        _celebration.value = SessionCelebration(
+            id = celebrationCounter,
+            minutes = minutes,
+            tagName = tagName
+        )
+    }
 
     private var timerJob: Job? = null
     private var latestSettings: UserSettingsEntity = UserSettingsEntity()
@@ -426,6 +451,9 @@ class FocusViewModel(
                 )
                 if (logged != null) {
                     _events.emit(FocusUiEvent.SessionLogged(logged.durationMinutes, logged.tagName))
+                    if (snapshot.selectedMode == FocusTimerMode.STOPWATCH) {
+                        celebrate(logged.durationMinutes, logged.tagName)
+                    }
                 }
             } else if (snapshot.selectedMode == FocusTimerMode.STOPWATCH && elapsed in 1..59) {
                 _events.emit(FocusUiEvent.SessionTooShort)
@@ -448,6 +476,7 @@ class FocusViewModel(
             )
             if (logged != null) {
                 _events.emit(FocusUiEvent.SessionLogged(logged.durationMinutes, logged.tagName))
+                celebrate(logged.durationMinutes, logged.tagName)
             }
 
             if (snapshot.selectedMode == FocusTimerMode.POMODORO) {

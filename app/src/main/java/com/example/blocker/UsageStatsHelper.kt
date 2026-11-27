@@ -48,6 +48,10 @@ object UsageStatsHelper {
 
     private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
 
+    // UsageEvents.Event.SCREEN_NON_INTERACTIVE / KEYGUARD_SHOWN only exist from API 28 (minSdk is 24)
+    private const val EVENT_SCREEN_NON_INTERACTIVE = 16
+    private const val EVENT_KEYGUARD_SHOWN = 17
+
     private val ignoredSystemPackages = setOf(
         "android",
         "com.android.systemui",
@@ -175,6 +179,42 @@ object UsageStatsHelper {
             ?.filter { it.packageName == packageName && it.lastTimeUsed >= dayStart }
             ?.sumOf { it.totalTimeInForeground } ?: 0L
         return (fallbackMs / 60_000L).toInt()
+    }
+
+    /**
+     * How many times [packageName] was opened (brought to the foreground from somewhere else)
+     * since local midnight, including the open that is happening right now. Returns 0 when Usage
+     * Access is not granted.
+     *
+     * Moving between screens inside the same app is one open. Screen-off and keyguard events
+     * start a fresh open. A resume that directly follows FocusLock itself is not counted, so the
+     * relaunch after "Continue for 5 mins" on the Mindful Pause screen does not inflate the count.
+     */
+    fun getTodayOpenCountForPackage(context: Context, packageName: String): Int {
+        if (!PermissionsHelper.isUsageAccessGranted(context)) return 0
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+            ?: return 0
+        val now = System.currentTimeMillis()
+        val events = usm.queryEvents(startOfLocalDay(now), now) ?: return 0
+        val event = UsageEvents.Event()
+        val ownPackage = context.packageName
+
+        var opens = 0
+        var lastForegroundPkg: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            when (event.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> {
+                    val pkg = event.packageName ?: continue
+                    if (pkg != lastForegroundPkg) {
+                        if (pkg == packageName && lastForegroundPkg != ownPackage) opens++
+                        lastForegroundPkg = pkg
+                    }
+                }
+                EVENT_SCREEN_NON_INTERACTIVE, EVENT_KEYGUARD_SHOWN -> lastForegroundPkg = null
+            }
+        }
+        return opens
     }
 
     fun fetchUsageInsights(context: Context): UsageInsightsData {

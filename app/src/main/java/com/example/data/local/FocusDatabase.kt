@@ -13,9 +13,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FocusSessionEntity::class,
         ScheduleBlockEntity::class,
         UserSettingsEntity::class,
-        AppBlockRuleEntity::class
+        AppBlockRuleEntity::class,
+        BlockedWebsiteEntity::class
     ],
-    version = 2,
+    version = 5,
     exportSchema = false
 )
 abstract class FocusDatabase : RoomDatabase() {
@@ -25,6 +26,7 @@ abstract class FocusDatabase : RoomDatabase() {
     abstract fun scheduleBlockDao(): ScheduleBlockDao
     abstract fun userSettingsDao(): UserSettingsDao
     abstract fun appBlockRuleDao(): AppBlockRuleDao
+    abstract fun blockedWebsiteDao(): BlockedWebsiteDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -44,9 +46,47 @@ abstract class FocusDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `blockInstagramReels` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `instagramReelsAlwaysActive` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `blockYoutubeShorts` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `youtubeShortsAlwaysActive` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `youtubeStudyMode` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `blocked_websites` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`domain` TEXT NOT NULL, " +
+                        "`alwaysActive` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_blocked_websites_domain` " +
+                        "ON `blocked_websites` (`domain`)"
+                )
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `app_block_rules` ADD COLUMN `mindfulPause` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `whitelistModeEnabled` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `whitelistedPackages` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `windDownEnabled` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `windDownStartMinutes` INTEGER NOT NULL DEFAULT 1380")
+                db.execSQL("ALTER TABLE `user_settings` ADD COLUMN `windDownEndMinutes` INTEGER NOT NULL DEFAULT 420")
+            }
+        }
+
         @Volatile
         private var INSTANCE: FocusDatabase? = null
 
+        @Suppress("DEPRECATION") // no-arg downgrade fallback is deprecated in Room 2.7 but still supported
         fun getInstance(context: Context): FocusDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -54,7 +94,8 @@ abstract class FocusDatabase : RoomDatabase() {
                     FocusDatabase::class.java,
                     "focuslock_database"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .fallbackToDestructiveMigrationOnDowngrade()
                     .build()
                     .also { INSTANCE = it }
             }

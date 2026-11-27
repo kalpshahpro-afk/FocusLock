@@ -1,0 +1,65 @@
+name: Android Build
+
+on:
+  push:
+    branches: [main, phase-4-dev]
+  pull_request:
+    branches: [main, phase-4-dev]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Gradle 9.x and AGP 9.x need JDK 17+ to run. The project's
+      # JavaVersion.VERSION_11 is only the bytecode target, not the build JDK.
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # gradlew and gradle-wrapper.jar are not committed, so install Gradle
+      # directly at the version pinned in gradle-wrapper.properties.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: 9.3.1
+          cache-provider: basic
+
+      # debug.keystore is gitignored, but app/build.gradle.kts points the
+      # "debugConfig" signing config at ${rootDir}/debug.keystore. Restore the
+      # permanent keystore from a base64 secret so every build is signed with the
+      # same key. The keytool -list line fails the job right here if the secret is
+      # missing, empty or malformed, or if the alias/password do not match what
+      # the debugConfig signing config expects (alias androiddebugkey, password android).
+      - name: Restore signing keystore
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > debug.keystore
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey
+
+      # google-services.json is not committed. The google-services plugin needs
+      # it to generate R.string.default_web_client_id and the Firebase app
+      # resources. The secret holds the raw JSON; passing it via env avoids
+      # shell-escaping problems with quotes and braces.
+      - name: Write google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+
+      - name: Build debug APK
+        run: gradle assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

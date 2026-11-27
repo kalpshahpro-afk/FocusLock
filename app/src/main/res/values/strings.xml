@@ -171,6 +171,10 @@
     <string name="permission_battery_title">Ignore Battery Optimizations</string>
     <string name="permission_battery_desc">Keeps timers and blocker shields reliable in background</string>
     <string name="cd_refresh_permissions">Refresh permissions status</string>
+    <string name="restricted_settings_title">Toggle greyed out or blocked?</string>
+    <string name="restricted_settings_step1">1. Tap Accessibility or Usage Access once so Android registers the request.</string>
+    <string name="restricted_settings_step2">2. Tap “Open App Info” → tap ⋮ (top right) → “Allow restricted settings”.</string>
+    <string name="restricted_settings_button">Open App Info (Unlock Restricted Settings)</string>
 
     <!-- Insights Tab -->
     <string name="insights_title">Insights</string>
@@ -216,4 +220,84 @@
     <string name="overlay_back_to_focus">Back to Focus</string>
     <string name="overlay_strict_disabled_toast">Developer hatch activated: Strict Mode disabled.</string>
     <string name="overlay_daily_limit_detail">You\'ve reached your %1$d min daily limit for this app.</string>
+
+    <!-- Short-Form Video Blocking -->
+    <string name="shortform_section_title">Short-Form Video</string>
+    <string name="shortform_section_subtitle">Keep the apps you need, skip the endless scroll.</string>
+    <string name="shortform_instagram_title">Block Instagram Reels</string>
+    <string name="shortform_instagram_subtitle">Steps back out when the Reels feed opens</string>
+    <string name="shortform_youtube_title">Block YouTube Shorts</string>
+    <string name="shortform_youtube_subtitle">Steps back out when the Shorts player opens</string>
+    <string name="shortform_status_active">Active — blocking now</string>
+    <string name="shortform_status_armed">Armed — blocks when a focus session starts</string>
+    <string name="shortform_mode_focus_only">During focus sessions only</string>
+    <string name="shortform_mode_always">Always active</string>
+    <string name="shortform_toast_reels_blocked">Reels blocked by FocusLock</string>
+    <string name="shortform_toast_shorts_blocked">Shorts blocked by FocusLock</string>
+
+    <!-- YouTube Study Mode -->
+    <string name="studymode_title">YouTube Study Mode</string>
+    <string name="studymode_subtitle">During active Focus sessions, YouTube blocks Shorts and the Home feed while still allowing Search and Watch videos.</string>
+    <string name="studymode_status_active">Active — Shorts and Home feed blocked</string>
+    <string name="studymode_status_armed">Armed — starts with your next focus session</string>
+    <string name="studymode_toast_home_blocked">YouTube Home feed blocked in Study Mode</string>
+
+    <!-- Blocked Websites (Chrome) -->
+    <string name="websites_title">Blocked Websites</string>
+    <string name="websites_subtitle">Chrome sends you home with a block screen when one of these sites is open.</string>
+    <string name="websites_input_placeholder">reddit.com or paste a link</string>
+    <string name="websites_add">Add</string>
+    <string name="websites_input_error">Enter a valid domain, like reddit.com</string>
+    <string name="websites_quick_add_label">Quick add</string>
+    <string name="websites_empty">No websites blocked yet</string>
+    <string name="websites_delete_cd">Remove %1$s</string>
+    <string name="overlay_reason_website">Website Blocked by FocusLock</string>
+
+    <!-- Onboarding replay and session celebration -->
+    <string name="cd_replay_intro">Replay intro</string>
+    <string name="celebration_title">Session complete!</string>
+    <string name="celebration_body">You focused for %1$d min on %2$s.</string>
+    <string name="celebration_dismiss">Keep going</string>
+
+    <!-- Mindful Pause ("Take a Breath") -->
+    <string name="blocker_mindful_pause_label">Mindful Pause (10s)</string>
+    <string name="overlay_reason_mindful_pause">Mindful Pause</string>
+    <string name="mindful_pause_title">Take a Breath</string>
+    <string name="mindful_pause_breathe_in">Breathe in…</string>
+    <string name="mindful_pause_breathe_out">Breathe out…</string>
+    <string name="mindful_pause_countdown_cd">%1$d seconds remaining</string>
+    <string name="mindful_open_count_first">This is your first time opening %1$s today</string>
+    <string name="mindful_open_count_other">You\'ve opened %1$s %2$d times today</string>
+    <string name="mindful_open_count_unknown">Pause for a moment before opening %1$s</string>
+    <string name="mindful_go_back_to_focus">Go Back to Focus</string>
+    <string name="mindful_continue_5_min">Continue for 5 mins</string>
+    <string name="mindful_continue_hint">Continue unlocks in %1$ds</string>
+
+    <!-- Whitelist (Allow-Only) Mode -->
+    <string name="whitelist_title">Whitelist (Allow-Only) Mode</string>
+    <string name="whitelist_subtitle">While you focus, every app is blocked except the study apps you allow, like Calculator, Notes or a PDF reader. Calls and your keyboard always work.</string>
+    <string name="whitelist_status_active">Active — only allowed apps can open</string>
+    <string name="whitelist_status_armed">Armed — starts with your next focus session</string>
+    <string name="whitelist_allowed_count">Allowed apps: %1$d / %2$d</string>
+    <string name="whitelist_empty_warning">No apps allowed yet — every app will be blocked while you focus.</string>
+    <string name="whitelist_add_app">Add app</string>
+    <string name="whitelist_remove_cd">Remove %1$s from allowed apps</string>
+    <string name="whitelist_picker_title">Choose allowed apps</string>
+    <string name="whitelist_picker_subtitle">Pick up to %1$d study apps. Everything else is blocked during focus sessions.</string>
+    <string name="whitelist_picker_search">Search apps…</string>
+    <string name="whitelist_picker_selected">%1$d / %2$d selected</string>
+    <string name="whitelist_picker_limit_reached">Limit reached — untick an app to pick another</string>
+    <string name="overlay_reason_whitelist">Not on Your Allow List</string>
+
+    <!-- Wind-Down Schedule -->
+    <string name="winddown_title">Wind-Down Schedule</string>
+    <string name="winddown_subtitle">Bedtime auto-lock: apps set to Block During Focus and Reels/Shorts stay blocked in this window, even with no timer running.</string>
+    <string name="winddown_status_active">Active now — bedtime lock is on</string>
+    <string name="winddown_status_armed">Armed — locks at %1$s</string>
+    <string name="winddown_start_label">Starts</string>
+    <string name="winddown_end_label">Ends</string>
+    <string name="winddown_same_time_warning">Start and end are the same time, so Wind-Down will never turn on.</string>
+    <string name="winddown_picker_start_title">Wind-Down starts at</string>
+    <string name="winddown_picker_end_title">Wind-Down ends at</string>
+    <string name="overlay_reason_winddown">Blocked During Wind-Down</string>
 </resources>
