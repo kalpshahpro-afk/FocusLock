@@ -1,17 +1,23 @@
 package com.example.ui.focus
 
+import android.app.Application
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
 import com.example.audio.AmbientSoundEngine
 import com.example.blocker.ActiveFocusSessionStore
+import com.example.data.local.FocusDayKeys
 import com.example.data.local.FocusTimerMode
+import com.example.data.local.StreakFreezeEngine
+import com.example.data.local.StreakFreezePreferences
 import com.example.data.local.SubjectTagEntity
 import com.example.data.local.UserSettingsEntity
 import com.example.data.remote.GroupsRepository
 import com.example.data.repository.FocusRepository
 import com.example.data.repository.FocusStatsSummary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -26,6 +32,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class PomodoroPhase {
     FOCUS,
@@ -59,6 +66,20 @@ private data class TimerInternalState(
     val elapsedSeconds: Int = 0
 )
 
+private data class StreakFreezeInternalState(
+    /** Streak with frozen days bridged; null until the first evaluation has run. */
+    val streakDays: Int? = null,
+    val tokens: Int = 0,
+    val banner: StreakFreezeBanner? = null
+)
+
+/** Brief "a Streak Freeze saved your streak" message. [id] changes with every new banner. */
+data class StreakFreezeBanner(
+    val id: Int,
+    val savedStreakDays: Int,
+    val tokensLeft: Int
+)
+
 data class FocusUiState(
     val stats: FocusStatsSummary = FocusStatsSummary(),
     val settings: UserSettingsEntity = UserSettingsEntity(),
@@ -71,7 +92,10 @@ data class FocusUiState(
     val totalDurationSeconds: Int = 25 * 60,
     val remainingSeconds: Int = 25 * 60,
     val elapsedSeconds: Int = 0,
-    val ambientState: AmbientSoundUiState = AmbientSoundUiState()
+    val ambientState: AmbientSoundUiState = AmbientSoundUiState(),
+    val streakFreezeTokens: Int = 0,
+    val streakFreezeMax: Int = StreakFreezeEngine.MAX_TOKENS,
+    val streakFreezeBanner: StreakFreezeBanner? = null
 ) {
     val isBreakPhase: Boolean
         get() = selectedMode == FocusTimerMode.POMODORO && pomodoroPhase != PomodoroPhase.FOCUS
@@ -112,10 +136,16 @@ sealed interface FocusUiEvent {
 class FocusViewModel(
     private val repository: FocusRepository,
     private val groupsRepository: GroupsRepository? = null,
-    private val soundEngine: AmbientSoundEngine = AmbientSoundEngine()
+    private val soundEngine: AmbientSoundEngine = AmbientSoundEngine(),
+    /** Null disables Streak Freezes (the streak then behaves exactly as before). */
+    private val streakFreezePrefs: StreakFreezePreferences? = null
 ) : ViewModel() {
 
     private val timerState = MutableStateFlow(TimerInternalState())
+    private val freezeState = MutableStateFlow(
+        StreakFreezeInternalState(tokens = streakFreezePrefs?.tokens ?: 0)
+    )
+    private var freezeBannerCounter = 0
     private val ambientFlags = MutableStateFlow(Triple(false, false, false))
     private val _events = MutableSharedFlow<FocusUiEvent>()
     val events: SharedFlow<FocusUiEvent> = _events.asSharedFlow()
@@ -141,13 +171,21 @@ class FocusViewModel(
     private var latestSettings: UserSettingsEntity = UserSettingsEntity()
     private var activeSessionWallStartMs: Long = 0L
 
+    /** Session stats with the Streak Freeze-aware streak layered over the raw one. */
+    private val statsWithFreeze = combine(repository.focusStats, freezeState) { stats, freeze ->
+        // Frozen days only ever extend a streak, so the larger value is always the right one
+        // (and it hides the brief gap between the two database observers updating).
+        val streak = maxOf(stats.streakDays, freeze.streakDays ?: 0)
+        stats.copy(streakDays = streak) to freeze
+    }
+
     val uiState: StateFlow<FocusUiState> = combine(
-        repository.focusStats,
+        statsWithFreeze,
         repository.userSettings,
         repository.subjectTags,
         timerState,
         ambientFlags
-    ) { stats, settings, tags, timer, soundFlags ->
+    ) { (stats, freeze), settings, tags, timer, soundFlags ->
         val validTag = if (tags.any { it.name == timer.selectedTagName }) {
             timer.selectedTagName
         } else {
@@ -183,7 +221,9 @@ class FocusViewModel(
                 brownEnabled = soundFlags.second,
                 whiteEnabled = soundFlags.third,
                 volume = settings.ambientVolume
-            )
+            ),
+            streakFreezeTokens = freeze.tokens,
+            streakFreezeBanner = freeze.banner
         )
     }.stateIn(
         scope = viewModelScope,
@@ -194,6 +234,13 @@ class FocusViewModel(
     init {
         viewModelScope.launch {
             repository.ensureDefaultsInitialized()
+        }
+        streakFreezePrefs?.let { prefs ->
+            viewModelScope.launch {
+                repository.activeFocusDays.collect { activeDays ->
+                    applyStreakFreeze(prefs, activeDays)
+                }
+            }
         }
         viewModelScope.launch {
             repository.userSettings.collect { settings ->
@@ -229,6 +276,48 @@ class FocusViewModel(
                     remainingSeconds = timer.remainingSeconds,
                     elapsedSeconds = timer.elapsedSeconds
                 )
+            }
+        }
+    }
+
+    fun dismissStreakFreezeBanner() {
+        freezeState.update { it.copy(banner = null) }
+    }
+
+    /**
+     * Runs the Streak Freeze rules for today: awards a token on every 3rd streak day and spends one
+     * to bridge a single missed day. Runs whenever the set of active days changes, which includes
+     * the first emission after the app opens (when a missed day is detected).
+     */
+    private suspend fun applyStreakFreeze(prefs: StreakFreezePreferences, activeDays: Set<Int>) {
+        val todayKey = FocusDayKeys.of(System.currentTimeMillis())
+        val result = withContext(Dispatchers.Default) {
+            StreakFreezeEngine.evaluate(activeDays, prefs.load(), todayKey).also { prefs.save(it.state) }
+        }
+
+        val newBanner = if (result.consumedToken) {
+            freezeBannerCounter += 1
+            StreakFreezeBanner(
+                id = freezeBannerCounter,
+                savedStreakDays = result.streakDays,
+                tokensLeft = result.state.tokens
+            )
+        } else {
+            null
+        }
+        freezeState.update { current ->
+            StreakFreezeInternalState(
+                streakDays = result.streakDays,
+                tokens = result.state.tokens,
+                banner = newBanner ?: current.banner
+            )
+        }
+
+        if (newBanner != null) {
+            // Fallback in case the screen never reports the banner as seen
+            viewModelScope.launch {
+                delay(BANNER_FALLBACK_CLEAR_MS)
+                freezeState.update { if (it.banner?.id == newBanner.id) it.copy(banner = null) else it }
             }
         }
     }
@@ -639,5 +728,20 @@ class FocusViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return FocusViewModel(repository, groupsRepository) as T
         }
+
+        /**
+         * Preferred path: `viewModel(factory = ...)` supplies [CreationExtras] carrying the
+         * Application, which is all the Streak Freeze preferences need. No call-site changes.
+         */
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+            val application: Application? = extras[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
+            val prefs = application?.let { StreakFreezePreferences(it) }
+            return FocusViewModel(repository, groupsRepository, streakFreezePrefs = prefs) as T
+        }
+    }
+
+    private companion object {
+        const val BANNER_FALLBACK_CLEAR_MS = 15_000L
     }
 }

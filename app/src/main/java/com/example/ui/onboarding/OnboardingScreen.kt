@@ -121,7 +121,9 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.WarmAmber
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.delay
 
@@ -1220,11 +1222,17 @@ private fun lerpF(start: Float, stop: Float, fraction: Float): Float =
  * A glowing orb buddy drawn entirely on a Canvas. [mood] goes 0 (happy) to 1 (stressed): the
  * mouth curve, brows, eyes, colors, antennae and sweat drop all morph smoothly with it.
  * The buddy floats gently, breathes, and blinks at random intervals.
+ *
+ * [evolutionTier] (0..3) upgrades the look as the buddy levels up on the Focus tab: 0 is the
+ * original onboarding buddy, 1 adds a sparkling aura, 2 adds a silver crown and 3 a golden crown
+ * with a golden aura. Onboarding always uses tier 0.
  */
 @Composable
 fun CompanionBuddy(
     mood: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    evolutionTier: Int = 0,
+    testTag: String = "onboarding_companion"
 ) {
     val animatedMood by animateFloatAsState(
         targetValue = mood.coerceIn(0f, 1f),
@@ -1273,29 +1281,49 @@ fun CompanionBuddy(
         }
     }
 
-    Canvas(modifier = modifier.testTag("onboarding_companion")) {
+    val tier = evolutionTier.coerceIn(0, 3)
+    Canvas(modifier = modifier.testTag(testTag)) {
         drawBuddy(
             mood = animatedMood,
             floatPhase = floatPhase,
             glowPhase = glowPhase,
             jitter = jitter,
-            blink = blink.value
+            blink = blink.value,
+            tier = tier
         )
     }
 }
+
+private const val DegToRad = 0.017453292f
+
+/** Sparkle slots around an evolved buddy: angle (deg), distance in body radii, size (of canvas). */
+private val BuddySparkles = listOf(
+    Triple(-48f, 1.80f, 0.055f),
+    Triple(205f, 1.70f, 0.045f),
+    Triple(18f, 2.02f, 0.040f),
+    Triple(-128f, 1.95f, 0.050f),
+    Triple(152f, 1.95f, 0.035f),
+    Triple(80f, 1.88f, 0.040f)
+)
 
 private fun DrawScope.drawBuddy(
     mood: Float,
     floatPhase: Float,
     glowPhase: Float,
     jitter: Float,
-    blink: Float
+    blink: Float,
+    tier: Int = 0
 ) {
     val s = size.minDimension
     val stress = ((mood - 0.55f) / 0.45f).coerceIn(0f, 1f)
 
     val bodyColor = lerp(ElectricIndigoBright, WarmAmber, mood)
-    val glowColor = lerp(SoftTeal, CoralDanger, mood)
+    val baseGlow = lerp(SoftTeal, CoralDanger, mood)
+    val glowColor = when {
+        tier >= 3 -> lerp(baseGlow, WarmAmber, 0.6f * (1f - mood))
+        tier == 2 -> lerp(baseGlow, ElectricIndigoBright, 0.45f * (1f - mood))
+        else -> baseGlow
+    }
     val inkColor = Color(0xFF14162B)
 
     val r = s * 0.27f
@@ -1312,11 +1340,11 @@ private fun DrawScope.drawBuddy(
     )
 
     // Soft aura
-    val auraRadius = r * (1.9f + 0.2f * glowPhase)
+    val auraRadius = r * (1.9f + 0.2f * glowPhase + 0.12f * tier)
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                glowColor.copy(alpha = 0.40f + 0.14f * glowPhase),
+                glowColor.copy(alpha = 0.40f + 0.04f * tier + 0.14f * glowPhase),
                 glowColor.copy(alpha = 0.10f),
                 Color.Transparent
             ),
@@ -1326,6 +1354,37 @@ private fun DrawScope.drawBuddy(
         radius = auraRadius,
         center = body
     )
+
+    // Evolved aura: an outer ring plus twinkling sparkles (tier 0 keeps the original look)
+    if (tier >= 1) {
+        drawCircle(
+            color = glowColor.copy(alpha = 0.16f + 0.14f * glowPhase),
+            radius = r * (2.1f + 0.1f * glowPhase),
+            center = body,
+            style = Stroke(width = s * 0.008f)
+        )
+        val sparkleColor = if (tier >= 3) Color(0xFFFDE68A) else Color.White
+        val sparkleCount = when (tier) {
+            1 -> 3
+            2 -> 4
+            else -> 6
+        }
+        for (i in 0 until sparkleCount) {
+            val (angleDeg, distance, sizeFactor) = BuddySparkles[i]
+            val angle = angleDeg * DegToRad
+            val sparkleCenter = Offset(
+                x = cx + cos(angle) * r * distance,
+                y = cy + sin(angle) * r * distance
+            )
+            val phase = (glowPhase + i * 0.33f) % 1f
+            val twinkle = 1f - abs(2f * phase - 1f)
+            drawSparkle(
+                center = sparkleCenter,
+                radius = s * sizeFactor * (0.7f + 0.5f * twinkle),
+                color = sparkleColor.copy(alpha = 0.35f + 0.6f * twinkle)
+            )
+        }
+    }
 
     // Antennae with glowing tips; they droop as stress rises
     for (side in listOf(-1f, 1f)) {
@@ -1354,13 +1413,15 @@ private fun DrawScope.drawBuddy(
         drawCircle(color = glowColor, radius = s * 0.022f, center = tip)
     }
 
-    // Halo ring, fades out as the buddy gets stressed
-    drawOval(
-        color = SoftTealBright.copy(alpha = 0.55f * (1f - mood)),
-        topLeft = Offset(cx - r * 0.40f, cy - r * 1.22f),
-        size = Size(r * 0.8f, r * 0.2f),
-        style = Stroke(width = s * 0.011f)
-    )
+    // Halo ring, fades out as the buddy gets stressed (crowned buddies skip it)
+    if (tier < 2) {
+        drawOval(
+            color = SoftTealBright.copy(alpha = 0.55f * (1f - mood)),
+            topLeft = Offset(cx - r * 0.40f, cy - r * 1.22f),
+            size = Size(r * 0.8f, r * 0.2f),
+            style = Stroke(width = s * 0.011f)
+        )
+    }
 
     // Body, face and sweat share a gentle breathing squash
     val breathe = 1f + floatPhase * 0.015f
@@ -1465,5 +1526,85 @@ private fun DrawScope.drawBuddy(
             }
             drawPath(path = drop, color = Color(0xFF7DD3FC).copy(alpha = 0.9f * stress))
         }
+
+        // Silver crown at tier 2, golden crown at tier 3
+        if (tier >= 2) {
+            drawBuddyCrown(cx = cx, cy = cy, r = r, s = s, gold = tier >= 3, glowPhase = glowPhase)
+        }
+    }
+}
+
+/** A small four-point twinkle star. */
+private fun DrawScope.drawSparkle(center: Offset, radius: Float, color: Color) {
+    val inner = radius * 0.26f
+    val star = Path().apply {
+        moveTo(center.x, center.y - radius)
+        lineTo(center.x + inner, center.y - inner)
+        lineTo(center.x + radius, center.y)
+        lineTo(center.x + inner, center.y + inner)
+        lineTo(center.x, center.y + radius)
+        lineTo(center.x - inner, center.y + inner)
+        lineTo(center.x - radius, center.y)
+        lineTo(center.x - inner, center.y - inner)
+        close()
+    }
+    drawPath(path = star, color = color)
+}
+
+/** Three-point crown that sits on top of the buddy's head. */
+private fun DrawScope.drawBuddyCrown(
+    cx: Float,
+    cy: Float,
+    r: Float,
+    s: Float,
+    gold: Boolean,
+    glowPhase: Float
+) {
+    val baseY = cy - r * 0.86f
+    val half = r * 0.32f
+    val tipY = baseY - r * 0.38f
+    val centerTipY = baseY - r * 0.46f
+    val crown = Path().apply {
+        moveTo(cx - half, baseY)
+        lineTo(cx - half, tipY)
+        lineTo(cx - half * 0.5f, baseY - r * 0.20f)
+        lineTo(cx, centerTipY)
+        lineTo(cx + half * 0.5f, baseY - r * 0.20f)
+        lineTo(cx + half, tipY)
+        lineTo(cx + half, baseY)
+        close()
+    }
+    val light = if (gold) Color(0xFFFDE68A) else Color(0xFFE2E8F0)
+    val dark = if (gold) WarmAmber else Color(0xFF94A3B8)
+    drawPath(
+        path = crown,
+        brush = Brush.verticalGradient(
+            colors = listOf(light, dark),
+            startY = centerTipY,
+            endY = baseY
+        )
+    )
+    drawPath(
+        path = crown,
+        color = Color.Black.copy(alpha = 0.22f),
+        style = Stroke(width = s * 0.006f)
+    )
+
+    val gemRadius = r * 0.05f
+    val gemAlpha = 0.6f + 0.4f * glowPhase
+    val tipGems = listOf(
+        Offset(cx - half, tipY),
+        Offset(cx, centerTipY),
+        Offset(cx + half, tipY)
+    )
+    for (tip in tipGems) {
+        drawCircle(color = Color.White.copy(alpha = gemAlpha), radius = gemRadius, center = tip)
+    }
+    if (gold) {
+        drawCircle(
+            color = CoralDanger,
+            radius = r * 0.055f,
+            center = Offset(cx, baseY - r * 0.10f)
+        )
     }
 }

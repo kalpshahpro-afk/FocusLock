@@ -3,12 +3,15 @@ package com.example.data.repository
 import com.example.data.local.AppBlockRuleEntity
 import com.example.data.local.BlockedWebsiteEntity
 import com.example.data.local.FocusDatabase
+import com.example.data.local.FocusDayKeys
 import com.example.data.local.FocusSessionEntity
 import com.example.data.local.FocusTimerMode
 import com.example.data.local.ScheduleBlockEntity
+import com.example.data.local.StreakFreezeEngine
 import com.example.data.local.SubjectTagEntity
 import com.example.data.local.UserSettingsEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -17,8 +20,58 @@ import java.util.Locale
 data class FocusStatsSummary(
     val streakDays: Int = 0,
     val todayFocusMinutes: Int = 0,
-    val todaySessions: List<FocusSessionEntity> = emptyList()
-)
+    val todaySessions: List<FocusSessionEntity> = emptyList(),
+    /** Cumulative minutes across every logged session; drives the companion buddy's level. */
+    val totalFocusMinutes: Int = 0
+) {
+    val buddy: BuddyProgress get() = BuddyProgress.forTotalMinutes(totalFocusMinutes)
+}
+
+/** Companion buddy evolution tiers, unlocked by total cumulative focus minutes. */
+enum class BuddyLevel(val level: Int, val title: String, val minMinutes: Int) {
+    SPARK(level = 1, title = "Spark", minMinutes = 0),
+    LEARNER(level = 2, title = "Learner", minMinutes = 120),
+    DEEP_WORKER(level = 3, title = "Deep Worker", minMinutes = 600),
+    FOCUS_MASTER(level = 4, title = "Focus Master", minMinutes = 1800);
+
+    val label: String get() = "Lv.$level $title"
+
+    val next: BuddyLevel? get() = values().getOrNull(ordinal + 1)
+
+    companion object {
+        fun forTotalMinutes(totalMinutes: Int): BuddyLevel {
+            val safe = totalMinutes.coerceAtLeast(0)
+            return values().last { safe >= it.minMinutes }
+        }
+    }
+}
+
+/** The buddy's current level plus how far along the way to the next one it is. */
+data class BuddyProgress(
+    val totalMinutes: Int,
+    val level: BuddyLevel,
+    val nextLevel: BuddyLevel?
+) {
+    val isMaxLevel: Boolean get() = nextLevel == null
+
+    val minutesToNext: Int
+        get() = nextLevel?.let { (it.minMinutes - totalMinutes).coerceAtLeast(0) } ?: 0
+
+    /** 0f..1f progress through the current tier; 1f once the top tier is reached. */
+    val fractionToNext: Float
+        get() = nextLevel?.let { next ->
+            val span = (next.minMinutes - level.minMinutes).coerceAtLeast(1)
+            ((totalMinutes - level.minMinutes).toFloat() / span).coerceIn(0f, 1f)
+        } ?: 1f
+
+    companion object {
+        fun forTotalMinutes(totalMinutes: Int): BuddyProgress {
+            val safe = totalMinutes.coerceAtLeast(0)
+            val level = BuddyLevel.forTotalMinutes(safe)
+            return BuddyProgress(totalMinutes = safe, level = level, nextLevel = level.next)
+        }
+    }
+}
 
 data class DailyFocusDayBucket(
     val dayKey: Int,
@@ -53,6 +106,16 @@ class FocusRepository(database: FocusDatabase) {
 
     val focusStats: Flow<FocusStatsSummary> = sessionDao.observeAllSessions()
         .map { sessions -> computeFocusStats(sessions) }
+
+    /**
+     * Distinct local calendar days (see [FocusDayKeys]) that have at least one logged session.
+     * Feeds the Streak Freeze rules, which live outside the database.
+     */
+    val activeFocusDays: Flow<Set<Int>> = sessionDao.observeAllSessions()
+        .map { sessions ->
+            sessions.filter { it.durationMinutes >= 1 }.map { toDayKey(it.timestamp) }.toSet()
+        }
+        .distinctUntilChanged()
 
     suspend fun ensureDefaultsInitialized() {
         settingsDao.insertDefaultSettings(UserSettingsEntity())
@@ -358,43 +421,24 @@ class FocusRepository(database: FocusDatabase) {
 
         val streakDays = calculateConsecutiveStreak(activeDays)
 
+        // Total cumulative focus time decides which companion buddy tier is unlocked
+        val totalMinutes = sessions.sumOf { it.durationMinutes }
+
         return FocusStatsSummary(
             streakDays = streakDays,
             todayFocusMinutes = todayMinutes,
-            todaySessions = todaySessions
+            todaySessions = todaySessions,
+            totalFocusMinutes = totalMinutes
         )
     }
 
-    private fun calculateConsecutiveStreak(activeDays: Set<Int>): Int {
-        if (activeDays.isEmpty()) return 0
+    /** Raw streak from logged sessions only; Streak Freezes are layered on top in the ViewModel. */
+    private fun calculateConsecutiveStreak(activeDays: Set<Int>): Int =
+        StreakFreezeEngine.calculateStreak(
+            activeDays = activeDays,
+            frozenDays = emptySet(),
+            todayKey = toDayKey(System.currentTimeMillis())
+        )
 
-        val cursor = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 12)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-
-        val todayKey = toDayKey(cursor.timeInMillis)
-        if (todayKey !in activeDays) {
-            // Check if yesterday still holds an active streak
-            cursor.add(Calendar.DAY_OF_YEAR, -1)
-            val yesterdayKey = toDayKey(cursor.timeInMillis)
-            if (yesterdayKey !in activeDays) {
-                return 0
-            }
-        }
-
-        var streak = 0
-        while (toDayKey(cursor.timeInMillis) in activeDays) {
-            streak++
-            cursor.add(Calendar.DAY_OF_YEAR, -1)
-        }
-        return streak
-    }
-
-    private fun toDayKey(epochMillis: Long): Int {
-        val cal = Calendar.getInstance().apply { timeInMillis = epochMillis }
-        return cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
-    }
+    private fun toDayKey(epochMillis: Long): Int = FocusDayKeys.of(epochMillis)
 }

@@ -3,9 +3,11 @@ package com.example.ui.focus
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,12 +47,14 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -58,17 +62,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,13 +89,20 @@ import com.example.R
 import com.example.data.local.FocusSessionEntity
 import com.example.data.local.FocusTimerMode
 import com.example.data.local.SubjectTagEntity
+import com.example.data.repository.BuddyLevel
+import com.example.data.repository.BuddyProgress
+import com.example.ui.onboarding.CompanionBuddy
 import com.example.ui.theme.ElectricIndigo
+import com.example.ui.theme.ElectricIndigoBright
 import com.example.ui.theme.SoftTeal
 import com.example.ui.theme.TabularStatTextStyle
 import com.example.ui.theme.WarmAmber
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.rounded.Replay
 import com.example.ui.components.pressScale
@@ -112,6 +131,7 @@ fun FocusScreen(
     celebration: SessionCelebration?,
     onDismissCelebration: () -> Unit,
     onReplayIntro: () -> Unit,
+    onDismissStreakFreezeBanner: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showAmbientSheet by remember { mutableStateOf(false) }
@@ -119,6 +139,18 @@ fun FocusScreen(
     var showEditGoalDialog by remember { mutableStateOf(false) }
     var showPomodoroDialog by remember { mutableStateOf(false) }
     var showGiveUpDialog by remember { mutableStateOf(false) }
+    var showBuddySheet by remember { mutableStateOf(false) }
+    var dismissedFreezeBannerId by remember { mutableIntStateOf(0) }
+
+    // The "Streak Freeze saved your streak" banner hides itself after a few seconds
+    val freezeBanner = uiState.streakFreezeBanner
+    LaunchedEffect(freezeBanner?.id) {
+        if (freezeBanner != null) {
+            delay(6_000L)
+            dismissedFreezeBannerId = freezeBanner.id
+            onDismissStreakFreezeBanner()
+        }
+    }
 
     Box(
         modifier = modifier
@@ -153,10 +185,38 @@ fun FocusScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            BuddyHeaderBadge(
+                progress = uiState.stats.buddy,
+                onClick = { showBuddySheet = true }
+            )
+
+            AnimatedVisibility(
+                visible = freezeBanner != null && freezeBanner.id != dismissedFreezeBannerId,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                freezeBanner?.let { banner ->
+                    Column {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        StreakFreezeSavedBanner(
+                            banner = banner,
+                            onDismiss = {
+                                dismissedFreezeBannerId = banner.id
+                                onDismissStreakFreezeBanner()
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             HeaderStatsRow(
                 streakDays = uiState.stats.streakDays,
                 todayMinutes = uiState.stats.todayFocusMinutes,
                 dailyGoalMinutes = uiState.settings.dailyGoalMinutes,
+                streakFreezeTokens = uiState.streakFreezeTokens,
+                streakFreezeMax = uiState.streakFreezeMax,
                 onEditGoalClick = { showEditGoalDialog = true }
             )
 
@@ -265,6 +325,15 @@ fun FocusScreen(
             onVolumeChange = onVolumeChange,
             onMuteAll = onMuteAllSounds,
             onDismiss = { showAmbientSheet = false }
+        )
+    }
+
+    if (showBuddySheet) {
+        BuddyProgressSheet(
+            progress = uiState.stats.buddy,
+            streakFreezeTokens = uiState.streakFreezeTokens,
+            streakFreezeMax = uiState.streakFreezeMax,
+            onDismiss = { showBuddySheet = false }
         )
     }
 
@@ -429,6 +498,8 @@ private fun HeaderStatsRow(
     streakDays: Int,
     todayMinutes: Int,
     dailyGoalMinutes: Int,
+    streakFreezeTokens: Int,
+    streakFreezeMax: Int,
     onEditGoalClick: () -> Unit
 ) {
     val goalProgress = (todayMinutes.toFloat() / dailyGoalMinutes.coerceAtLeast(1).toFloat())
@@ -444,24 +515,38 @@ private fun HeaderStatsRow(
             color = MaterialTheme.colorScheme.surfaceContainer,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
-                .weight(0.9f)
+                .weight(1f)
                 .testTag("streak_stat_card")
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.LocalFireDepartment,
-                        contentDescription = null,
-                        tint = WarmAmber,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.stat_streak_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(
+                        modifier = Modifier.weight(1f, fill = false),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LocalFireDepartment,
+                            contentDescription = null,
+                            tint = WarmAmber,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.stat_streak_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    StreakFreezeBadge(
+                        tokens = streakFreezeTokens,
+                        max = streakFreezeMax,
+                        modifier = Modifier.padding(start = 4.dp)
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -498,7 +583,7 @@ private fun HeaderStatsRow(
             color = MaterialTheme.colorScheme.surfaceContainer,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
-                .weight(1.25f)
+                .weight(1.2f)
                 .clip(RoundedCornerShape(20.dp))
                 .clickable(onClick = onEditGoalClick)
                 .testTag("daily_goal_stat_card")
@@ -1149,6 +1234,414 @@ private fun TodaySessionsCard(sessions: List<FocusSessionEntity>) {
                     }
                 }
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Companion buddy badge + progress sheet, Streak Freeze badge + banner
+// ---------------------------------------------------------------------------------------------
+
+private val FreezeIce = Color(0xFF7DD3FC)
+private val FreezeIceDeep = Color(0xFF38BDF8)
+private val BuddySilver = Color(0xFFCBD5E1)
+
+private fun buddyAccent(level: BuddyLevel): Color = when (level) {
+    BuddyLevel.SPARK -> SoftTeal
+    BuddyLevel.LEARNER -> ElectricIndigoBright
+    BuddyLevel.DEEP_WORKER -> BuddySilver
+    BuddyLevel.FOCUS_MASTER -> WarmAmber
+}
+
+private fun formatBuddyMinutes(minutes: Int): String {
+    val m = minutes.coerceAtLeast(0)
+    return when {
+        m < 60 -> "${m}m"
+        m % 60 == 0 -> "${m / 60}h"
+        else -> "${m / 60}h ${m % 60}m"
+    }
+}
+
+/** Compact tappable badge: the evolving buddy, its level and progress to the next tier. */
+@Composable
+private fun BuddyHeaderBadge(
+    progress: BuddyProgress,
+    onClick: () -> Unit
+) {
+    val accent = buddyAccent(progress.level)
+    val next = progress.nextLevel
+    val description = "Companion buddy, ${progress.level.label}. Tap to see progress."
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = description }
+            .testTag("buddy_header_badge")
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CompanionBuddy(
+                mood = 0f,
+                evolutionTier = progress.level.level - 1,
+                testTag = "focus_companion_badge",
+                modifier = Modifier.size(56.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = progress.level.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent,
+                        maxLines = 1
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = if (next == null) "Max level" else "${progress.minutesToNext} min to Lv.${next.level}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                BuddyProgressBar(fraction = progress.fractionToNext, accent = accent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuddyProgressBar(
+    fraction: Float,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val animated by animateFloatAsState(
+        targetValue = fraction.coerceIn(0f, 1f),
+        label = "buddy_progress"
+    )
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(5.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+    ) {
+        if (animated > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(animated.coerceAtLeast(0.04f))
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.65f), accent)))
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BuddyProgressSheet(
+    progress: BuddyProgress,
+    streakFreezeTokens: Int,
+    streakFreezeMax: Int,
+    onDismiss: () -> Unit
+) {
+    val accent = buddyAccent(progress.level)
+    val next = progress.nextLevel
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 28.dp)
+                .testTag("buddy_progress_sheet"),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            CompanionBuddy(
+                mood = 0f,
+                evolutionTier = progress.level.level - 1,
+                testTag = "focus_companion_large",
+                modifier = Modifier.size(150.dp)
+            )
+            Text(
+                text = progress.level.label,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = accent
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "${formatBuddyMinutes(progress.totalMinutes)} focused in total",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+            BuddyProgressBar(fraction = progress.fractionToNext, accent = accent)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = progress.level.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = next?.label ?: "Max level",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = if (next == null) {
+                    "You've reached the top tier. Keep showing up to keep that crown shining."
+                } else {
+                    "${progress.minutesToNext} more focus minutes to evolve into ${next.title}."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BuddyLevel.values().forEach { tier ->
+                    BuddyTierRow(
+                        level = tier,
+                        reached = progress.totalMinutes >= tier.minMinutes,
+                        current = tier == progress.level
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = FreezeIce.copy(alpha = 0.10f),
+                border = BorderStroke(1.dp, FreezeIce.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    IceShieldIcon(
+                        modifier = Modifier.size(28.dp),
+                        alpha = if (streakFreezeTokens > 0) 1f else 0.45f
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Streak Freezes: $streakFreezeTokens/$streakFreezeMax",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Earn one every 3rd streak day. If you miss a single day, one is used automatically to keep your streak alive.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuddyTierRow(
+    level: BuddyLevel,
+    reached: Boolean,
+    current: Boolean
+) {
+    val accent = buddyAccent(level)
+    val next = level.next
+    val start = "%,d".format(level.minMinutes)
+    val range = if (next == null) {
+        "$start+ min"
+    } else {
+        val end = "%,d".format(next.minMinutes - 1)
+        "$start\u2013$end min"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (current) accent.copy(alpha = 0.14f) else Color.Transparent,
+        border = BorderStroke(
+            1.dp,
+            if (current) accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(if (reached) accent else MaterialTheme.colorScheme.outlineVariant)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = level.label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
+                color = if (reached) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = range,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (reached) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+/** Compact ice-shield chip showing stored Streak Freezes, e.g. `1/2`. */
+@Composable
+private fun StreakFreezeBadge(
+    tokens: Int,
+    max: Int,
+    modifier: Modifier = Modifier
+) {
+    val active = tokens > 0
+    val description = "$tokens of $max Streak Freezes available"
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(FreezeIce.copy(alpha = if (active) 0.16f else 0.06f))
+            .padding(horizontal = 5.dp, vertical = 2.dp)
+            .semantics { contentDescription = description }
+            .testTag("streak_freeze_badge"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        IceShieldIcon(
+            modifier = Modifier.size(12.dp),
+            alpha = if (active) 1f else 0.45f
+        )
+        Text(
+            text = "$tokens/$max",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (active) FreezeIce else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun StreakFreezeSavedBanner(
+    banner: StreakFreezeBanner,
+    onDismiss: () -> Unit
+) {
+    val freezeWord = if (banner.tokensLeft == 1) "Streak Freeze" else "Streak Freezes"
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = FreezeIce.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, FreezeIce.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onDismiss)
+            .testTag("streak_freeze_saved_banner")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            IceShieldIcon(modifier = Modifier.size(26.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Streak Freeze saved your streak!",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Your ${banner.savedStreakDays}-day streak is safe. ${banner.tokensLeft} $freezeWord left.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+/** Small shield with a snowflake, drawn on a Canvas so it needs no icon assets. */
+@Composable
+private fun IceShieldIcon(
+    modifier: Modifier = Modifier,
+    alpha: Float = 1f
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val shield = Path().apply {
+            moveTo(w * 0.5f, h * 0.04f)
+            lineTo(w * 0.90f, h * 0.20f)
+            lineTo(w * 0.90f, h * 0.52f)
+            cubicTo(w * 0.90f, h * 0.78f, w * 0.70f, h * 0.92f, w * 0.5f, h * 0.98f)
+            cubicTo(w * 0.30f, h * 0.92f, w * 0.10f, h * 0.78f, w * 0.10f, h * 0.52f)
+            lineTo(w * 0.10f, h * 0.20f)
+            close()
+        }
+        drawPath(
+            path = shield,
+            brush = Brush.verticalGradient(listOf(FreezeIce, FreezeIceDeep)),
+            alpha = alpha
+        )
+
+        val c = Offset(w * 0.5f, h * 0.5f)
+        val arm = w * 0.19f
+        val ink = Color(0xFF0B2A3F).copy(alpha = 0.85f * alpha)
+        for (degrees in listOf(0f, 60f, 120f)) {
+            val radians = degrees * 0.017453292f
+            val dx = cos(radians) * arm
+            val dy = sin(radians) * arm
+            drawLine(
+                color = ink,
+                start = Offset(c.x - dx, c.y - dy),
+                end = Offset(c.x + dx, c.y + dy),
+                strokeWidth = w * 0.07f,
+                cap = StrokeCap.Round
+            )
         }
     }
 }
